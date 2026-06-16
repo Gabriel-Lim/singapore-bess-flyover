@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Blue Whale Energy — Singapore BESS Portfolio · GRIDSCOPE 3D</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 40' fill='none'%3E%3Cpath fill='%231385F0' fill-rule='evenodd' d='M35.699 10.99c.683 0 1.237.554 1.237 1.237V24.68c0 .029-.002.058-.004.086C36.773 32.099 30.087 38 21.865 38 13.643 38 6.96 32.1 6.798 24.766a1.256 1.256 0 0 1-.003-.086V12.227c0-.683.554-1.237 1.237-1.237H35.7Zm-4.031 3.71a1.556 1.556 0 1 0 0 3.112 1.556 1.556 0 0 0 0-3.112Z' clip-rule='evenodd'/%3E%3Cpath fill='%231385F0' d='M6.628 2c3.109 0 5.628 2.234 5.628 4.99v3.752c0 .683-.553 1.237-1.237 1.237H2.237A1.237 1.237 0 0 1 1 10.742V6.99C1 4.234 3.52 2 6.628 2Z'/%3E%3C/svg%3E" />
+<link href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css" rel="stylesheet" />
+<style>
+  :root{
+    --navy-0:#06101c; --navy-1:#0a1628; --navy-2:#101f35; --navy-3:#16294175;
+    --teal:#1385f0; --teal-soft:#5fa8ff;
+    --gold:#ffc24d; --gold-soft:#ffe0a0;
+    --amber:#ff8a3d;
+    --slate:#5e7388;     /* standalone, pushed-back context */
+    --steel:#6f8aa6;     /* the grid / substation, "not us" */
+    --alert:#ff5a4d;     /* BYOC blocked / over-limit ONLY */
+    --blue:#2f7bff;
+    --ink:#eaf3fb; --muted:#9db4c8;
+    --line:rgba(19,133,240,.22); --line-soft:rgba(157,180,200,.16);
+    --shadow:0 18px 50px rgba(0,0,0,.55);
+    --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--navy-0);overflow:hidden;font-family:var(--font);color:var(--ink);-webkit-font-smoothing:antialiased}
+  #map{position:absolute;inset:0}
+  .maplibregl-ctrl-attrib{font-size:10px}
+  .maplibregl-ctrl-attrib a{color:#3a5066}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* cinematic overlays */
+  #vignette{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(120% 90% at 50% 42%, transparent 52%, rgba(3,8,16,.6) 100%)}
+  #topfade{position:absolute;left:0;right:0;top:0;height:150px;pointer-events:none;z-index:2;background:linear-gradient(180deg, rgba(4,9,18,.78), transparent)}
+  #botfade{position:absolute;left:0;right:0;bottom:0;height:210px;pointer-events:none;z-index:2;background:linear-gradient(0deg, rgba(4,9,18,.82), transparent)}
+  #grain{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+  #lb-top,#lb-bot{position:absolute;left:0;right:0;height:0;background:#04070d;pointer-events:none;z-index:4;transition:height .6s ease}
+  #lb-top{top:0} #lb-bot{bottom:0}
+  body.cinema .panel,body.cinema #legend,body.cinema #topbar,body.cinema #leftrail,body.cinema #rightrail,body.cinema #mini-schem{opacity:0;pointer-events:none;transition:opacity .4s}
+
+  #ui{position:absolute;inset:0;z-index:6;pointer-events:none}
+  .panel{pointer-events:auto;background:linear-gradient(180deg, rgba(16,31,53,.82), rgba(10,22,40,.88));
+    border:1px solid var(--line-soft);border-radius:14px;box-shadow:var(--shadow);
+    backdrop-filter:blur(14px) saturate(1.1);-webkit-backdrop-filter:blur(14px) saturate(1.1)}
+  .eyebrow{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;font-weight:700}
+
+  /* ===== TOP COMMAND BAR ===== */
+  #topbar{position:absolute;top:14px;left:14px;right:14px;height:56px;z-index:7;display:flex;align-items:center;gap:14px;padding:0 14px}
+  #brand{display:flex;flex-direction:column;justify-content:center;gap:3px;flex:0 0 auto}
+  #brand-logo{height:26px;width:auto;display:block;filter:drop-shadow(0 0 7px rgba(19,133,240,.5))}
+  #brand .name{font-weight:800;letter-spacing:.13em;font-size:13.5px;line-height:1.05}
+  #brand .name b{color:var(--teal)}
+  #brand .tag{margin-top:3px;font-size:10px;letter-spacing:.02em;color:var(--teal-soft);font-weight:600;white-space:nowrap}
+  #modes{display:flex;gap:0;background:rgba(6,16,28,.6);border:1px solid var(--line-soft);border-radius:11px;padding:3px;margin:0 auto}
+  .mode-tab{pointer-events:auto;cursor:pointer;border:none;background:transparent;color:var(--muted);font-family:var(--font);
+    font-size:11.5px;font-weight:700;letter-spacing:.1em;padding:9px 17px;border-radius:8px;transition:.18s;white-space:nowrap}
+  .mode-tab:hover{color:var(--ink)}
+  .mode-tab.active{background:linear-gradient(160deg,var(--teal),#1a7ad6);color:var(--navy-1)}
+  #sysbar{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  #status-lamp{display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.1em;color:#8fbcff;font-weight:700;white-space:nowrap}
+  #status-lamp i{width:8px;height:8px;border-radius:50%;background:#3a9bf5;box-shadow:0 0 8px #3a9bf5;animation:blink 2.4s infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+  #clock{font-size:11px;color:var(--muted);letter-spacing:.04em}
+  #chips{display:flex;gap:8px}
+  .chip{padding:7px 12px;border-radius:11px;background:rgba(16,31,53,.7);border:1px solid var(--line-soft);min-width:74px}
+  .chip .k{font-size:9px;letter-spacing:.13em;color:var(--muted);text-transform:uppercase}
+  .chip .v{font-size:17px;font-weight:800;margin-top:2px;line-height:1}
+  .chip .v small{font-size:10px;font-weight:600;color:var(--muted);margin-left:2px}
+  .chip.teal .v{color:var(--teal)} .chip.gold .v{color:var(--gold)}
+
+  /* ===== LEFT RAIL ===== */
+  #leftrail{position:absolute;left:14px;top:82px;bottom:90px;width:284px;z-index:7;display:flex;flex-direction:column;padding:13px 12px 8px;overflow:hidden;transition:transform .4s ease}
+  #leftrail.hidden{transform:translateX(-310px)}
+  #leftrail h3{margin:2px 4px 8px;font-size:10.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;font-weight:700;display:flex;justify-content:space-between}
+  #leftrail h3 span{color:var(--teal-soft);letter-spacing:.04em}
+  .grouphdr{margin:10px 4px 6px;font-size:9.5px;letter-spacing:.14em;font-weight:800;text-transform:uppercase;display:flex;align-items:center;gap:7px}
+  .grouphdr i{flex:1;height:1px;background:var(--line-soft)}
+  .grouphdr.vpp{color:var(--teal)} .grouphdr.solo{color:var(--teal-soft)}
+  #site-list{overflow-y:auto;flex:1;margin:0 -4px;padding:0 4px}
+  #site-list::-webkit-scrollbar{width:5px} #site-list::-webkit-scrollbar-thumb{background:rgba(157,180,200,.2);border-radius:3px}
+  .site{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:11px;margin-bottom:6px;
+    border:1px solid transparent;transition:.16s;background:rgba(255,255,255,.015)}
+  .site:hover{background:rgba(19,133,240,.07);border-color:var(--line)}
+  .site.active{background:linear-gradient(90deg, rgba(19,133,240,.16), rgba(19,133,240,.03));border-color:var(--teal)}
+  .site .idx{width:24px;height:24px;flex:0 0 auto;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:800;color:var(--navy-1);background:linear-gradient(160deg,var(--teal),#1f7fe0)}
+  .site .meta{flex:1;min-width:0}
+  .site .meta .nm{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .site .meta .ad{font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .spark{height:14px;margin-top:4px;display:block;width:100%}
+  .site .mw{flex:0 0 auto;text-align:right}
+  .site .mw b{font-size:14px;font-weight:800;color:var(--teal);font-family:var(--mono)}
+  .site .mw span{display:block;font-size:8.5px;letter-spacing:.12em;color:var(--muted)}
+  .site.anchor .idx{background:linear-gradient(160deg,var(--gold),#e0871c);color:#3a2300}
+  .site.anchor .mw b{color:var(--gold)} .site.anchor.active{border-color:var(--gold)}
+  .site.uc .idx{background:linear-gradient(160deg,var(--amber),#d8641a);color:#2a1600}
+  .site.uc .mw b{color:var(--amber)}
+  .site.solo .idx{background:linear-gradient(160deg,#7fb8ff,#3f86d8);color:#06101c}
+  .site.solo .mw b{color:#7fb8ff}
+  .site .role{font-size:9.5px;margin-top:3px;letter-spacing:.02em;font-weight:600}
+  .role.r-anchor{color:var(--gold-soft)} .role.r-feeder{color:#8fbcff} .role.r-solo{color:var(--muted)} .role.r-uc{color:var(--amber)}
+
+  /* ===== RIGHT RAIL ===== */
+  #rightrail{position:absolute;right:14px;top:82px;width:298px;z-index:7;display:flex;flex-direction:column;gap:11px;max-height:calc(100% - 200px);overflow:hidden}
+  .module{padding:12px 13px}
+  .module .mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+  .module .mh .t{font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--muted)}
+  .module .mh .x{font-size:10px;color:var(--teal);font-family:var(--mono)}
+  /* fleet gauge */
+  #gauge-wrap{display:flex;align-items:center;gap:12px}
+  #gauge{flex:0 0 auto}
+  #gauge-val{font-family:var(--mono);font-size:26px;font-weight:800;color:var(--teal);line-height:1}
+  #gauge-val small{font-size:11px;color:var(--muted);font-weight:600}
+  #gauge-sub{font-size:10px;color:var(--muted);margin-top:3px;letter-spacing:.04em}
+  #gauge-lamp{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:9.5px;color:#8fbcff;letter-spacing:.06em}
+  #gauge-lamp i{width:6px;height:6px;border-radius:50%;background:#3a9bf5;box-shadow:0 0 6px #3a9bf5}
+  /* substation stacked bar */
+  .sub-track{height:16px;border-radius:6px;background:rgba(255,255,255,.06);overflow:hidden;display:flex;border:1px solid var(--line-soft)}
+  .sub-seg{height:100%} .sub-seg.f{background:linear-gradient(90deg,#0c66cf,var(--teal))} .sub-seg.a{background:linear-gradient(90deg,#e0a52e,var(--gold))}
+  .sub-legend{display:flex;justify-content:space-between;margin-top:7px;font-size:10px;color:var(--muted)}
+  .sub-legend b{font-family:var(--mono)}
+  .sub-legend .tl{color:var(--teal)} .sub-legend .gl{color:var(--gold)} .sub-legend .hl{color:var(--ink)}
+  /* dossier */
+  #dossier .dbadge{display:inline-block;font-size:8.5px;font-weight:800;letter-spacing:.1em;border-radius:5px;padding:2px 6px;margin-bottom:8px}
+  .dbadge.anchor{background:linear-gradient(160deg,var(--gold),#e0871c);color:#3a2300}
+  .dbadge.feeder{background:linear-gradient(160deg,var(--teal),#1f7fe0);color:var(--navy-1)}
+  .dbadge.solo{background:#5fa8ff;color:#06101c}
+  .dbadge.uc{background:linear-gradient(160deg,var(--amber),#d8641a);color:#2a1600}
+  #dossier .dn{font-size:15px;font-weight:800;margin-bottom:9px}
+  #dossier .dr{display:flex;justify-content:space-between;gap:10px;font-size:11px;margin:5px 0;color:var(--muted)}
+  #dossier .dr b{color:var(--ink);font-weight:600;text-align:right;font-family:var(--mono)}
+  #dossier .dr b.txt{font-family:var(--font)}
+  .mwbar{height:6px;border-radius:4px;background:rgba(255,255,255,.07);margin-top:9px;overflow:hidden}
+  .mwbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#0c66cf,var(--teal))}
+  #dossier.anchor .mwbar i{background:linear-gradient(90deg,#e0a52e,var(--gold))}
+  #dossier.uc .mwbar i{background:linear-gradient(90deg,var(--amber),#d8641a)}
+  .pool-note{font-size:10px;color:#8fbcff;margin-top:8px}
+  /* dispatch log */
+  #dispatch{font-family:var(--mono);font-size:10px;line-height:1.7;color:var(--muted)}
+  #dispatch .row{display:flex;gap:8px;opacity:0;animation:logIn .5s forwards}
+  #dispatch .row .ts{color:#5f7488}
+  @keyframes logIn{from{opacity:0;transform:translateY(-3px)}to{opacity:.92;transform:none}}
+  #dispatch .row .tt{color:var(--ink)} #dispatch .row b{color:var(--teal)}
+  .rail-foot{font-size:9px;letter-spacing:.02em;margin-top:10px;text-align:center;color:#5f7488}
+
+  /* ===== CAPTION / progress / controls ===== */
+  #caption{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);text-align:center;pointer-events:none;max-width:min(90vw,660px);transition:opacity .5s;z-index:7}
+  #caption .kick{font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+  #caption .lt-rule{width:300px;height:1px;margin:0 auto 11px;background:linear-gradient(90deg,transparent,var(--teal),transparent)}
+  #caption .ttl{font-size:25px;font-weight:800;letter-spacing:.01em;text-shadow:0 2px 22px rgba(0,0,0,.9)}
+  #caption .sub{font-size:13.5px;color:#cfe2f1;margin-top:6px;letter-spacing:.03em;text-shadow:0 2px 18px rgba(0,0,0,.95)}
+  #caption .sub b{color:var(--teal);font-weight:700}
+  #progress{display:flex;gap:6px;justify-content:center;margin-top:14px;pointer-events:auto}
+  #progress .p{width:22px;height:4px;border-radius:3px;background:rgba(255,255,255,.18);transition:.3s;cursor:pointer}
+  #progress .p:hover{background:rgba(255,255,255,.4)}
+  #progress .p.on{background:var(--teal);box-shadow:0 0 10px var(--teal);width:32px}
+
+  #controls{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px;z-index:7}
+  .btn{pointer-events:auto;cursor:pointer;border:1px solid var(--line-soft);background:rgba(255,255,255,.04);color:var(--ink);width:40px;height:40px;border-radius:10px;display:grid;place-items:center;transition:.16s}
+  .btn:hover{background:rgba(19,133,240,.14);border-color:var(--line);transform:translateY(-1px)}
+  .btn svg{width:17px;height:17px;fill:currentColor}
+  .btn.play{width:50px;height:50px;background:linear-gradient(160deg,var(--teal),#1a7ad6);color:var(--navy-1);border:none;box-shadow:0 8px 24px rgba(19,133,240,.4)}
+  .btn.play svg{width:21px;height:21px}
+  .btn.toggle.active{background:rgba(19,133,240,.2);border-color:var(--teal);color:var(--teal)}
+  .ctl-label{pointer-events:none;font-size:10px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-left:6px}
+
+  /* ===== LEGEND ===== */
+  #legend{position:absolute;right:14px;bottom:26px;padding:12px 14px;font-size:11px;color:var(--muted);max-width:236px;z-index:7}
+  #legend .row{display:flex;align-items:center;gap:9px;margin:5px 0}
+  #legend b{color:var(--ink)}
+  #legend .g{width:13px;height:13px;border-radius:50%;flex:0 0 auto}
+  .g.teal{background:var(--teal);box-shadow:0 0 7px var(--teal)} .g.gold{background:var(--gold);box-shadow:0 0 7px var(--gold)}
+  .g.amber{background:var(--amber);box-shadow:0 0 7px var(--amber);border:1px dashed #ffd9b0} .g.sky{background:#5fa8ff;box-shadow:0 0 6px rgba(95,168,255,.5)}
+  .g.flow{background:radial-gradient(circle,#ffd479,rgba(255,212,121,.1));box-shadow:0 0 7px #ffd479}
+  #legend .keys{margin-top:9px;border-top:1px solid var(--line-soft);padding-top:9px;font-size:10px}
+
+  /* ===== MINI SCHEMATIC (LIVE) ===== */
+  #mini-schem{position:absolute;left:14px;bottom:26px;width:180px;z-index:7;padding:11px 12px;cursor:pointer;transition:.18s;display:none}
+  body.film #mini-schem{display:block}
+  #mini-schem:hover{border-color:var(--line);transform:translateY(-2px)}
+  #mini-schem .mt{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:800;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+  #mini-schem .mt b{color:var(--teal)}
+  #mini-schem svg{width:100%;height:78px;display:block}
+  #mini-schem .cta{font-size:10px;color:var(--teal);margin-top:7px;font-weight:700;letter-spacing:.04em}
+
+  /* ===== BYOC PANEL ===== */
+  #byoc-side{position:absolute;left:14px;top:82px;width:320px;z-index:7;padding:15px 16px;display:none}
+  #byoc-side.show{display:block}
+  #byoc-side .be{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);font-weight:800}
+  #byoc-side h2{font-size:19px;font-weight:800;margin:7px 0 9px;letter-spacing:.01em}
+  #byoc-side p{font-size:12.5px;line-height:1.65;color:#cfe2f1;margin:0}
+  #byoc-side p b{color:var(--teal)} #byoc-side p .g{color:var(--gold)}
+  /* grid import capacity instrument */
+  #gridcap{margin-top:16px;border-top:1px solid var(--line-soft);padding-top:13px}
+  #gridcap .gt{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:800;margin-bottom:10px}
+  #gridcap .barwrap{position:relative;height:120px;display:flex;align-items:flex-end;gap:12px}
+  #gridcap .col{flex:1;position:relative;height:100%;display:flex;flex-direction:column-reverse}
+  .gseg{width:100%;border-radius:4px 4px 0 0;transition:height .8s ease}
+  .gseg.demand{background:linear-gradient(180deg,#e0a52e,var(--gold))}
+  .gseg.over{background:repeating-linear-gradient(45deg,var(--alert),var(--alert) 5px,#c23 5px,#c23 10px)}
+  .gseg.head{background:linear-gradient(180deg,var(--teal-soft),var(--teal));margin-bottom:3px}
+  #gridcap .limit{position:absolute;left:0;right:0;border-top:2px dashed var(--steel);z-index:3}
+  #gridcap .limit span{position:absolute;right:0;top:-15px;font-size:9px;color:var(--steel);letter-spacing:.05em;font-weight:700}
+  #gridcap .statelabel{margin-top:11px;font-size:12px;font-weight:800;letter-spacing:.02em;font-family:var(--mono)}
+  #gridcap .statelabel.blocked{color:var(--alert)} #gridcap .statelabel.ok{color:var(--teal)}
+  #gridcap .cap{font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.5}
+  /* stage sequencer */
+  #byoc-seq{position:absolute;left:50%;bottom:108px;transform:translateX(-50%);z-index:7;display:none;align-items:center;gap:8px;padding:9px 11px}
+  #byoc-seq.show{display:flex}
+  .stage{pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;gap:5px;padding:8px 13px;border-radius:10px;min-width:118px;border:1px solid transparent;background:rgba(255,255,255,.02);transition:.2s}
+  .stage:hover{background:rgba(255,255,255,.05)}
+  .stage.active{background:linear-gradient(160deg,rgba(19,133,240,.16),rgba(19,133,240,.02));border-color:var(--teal)}
+  .stage .sn{font-size:9px;letter-spacing:.12em;color:var(--muted);font-weight:800}
+  .stage.active .sn{color:var(--teal)}
+  .stage .sl{font-size:11.5px;font-weight:700;color:var(--ink)}
+  .stage .prog{height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+  .stage .prog i{display:block;height:100%;width:0;background:var(--teal)}
+
+  /* ===== PORTFOLIO SHEET ===== */
+  #portfolio{position:absolute;left:0;right:0;bottom:0;z-index:7;display:none;padding:18px 22px 26px;
+    background:linear-gradient(0deg, rgba(8,17,30,.97) 70%, rgba(8,17,30,.0));max-height:62%;overflow-y:auto}
+  #portfolio.show{display:block}
+  #pf-kpis{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+  .kpi{flex:1;min-width:150px;padding:14px 16px;border-radius:13px;background:rgba(16,31,53,.7);border:1px solid var(--line-soft)}
+  .kpi .v{font-family:var(--mono);font-size:27px;font-weight:800;color:var(--teal)}
+  .kpi.gold .v{color:var(--gold)} .kpi .v small{font-size:12px;color:var(--muted)}
+  .kpi .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:3px}
+  #pf-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:20px}
+  @media(max-width:880px){#pf-grid{grid-template-columns:1fr}}
+  table.pf{width:100%;border-collapse:collapse;font-size:12px}
+  table.pf th{text-align:left;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:7px 9px;border-bottom:1px solid var(--line-soft);cursor:pointer;user-select:none}
+  table.pf th:hover{color:var(--ink)}
+  table.pf td{padding:9px;border-bottom:1px solid rgba(157,180,200,.08)}
+  table.pf tr{cursor:pointer;transition:.14s}
+  table.pf tbody tr:hover{background:rgba(19,133,240,.06)}
+  table.pf td.mw{font-family:var(--mono);font-weight:800;text-align:right}
+  .roletag{font-size:9px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:20px;white-space:nowrap}
+  .roletag.anchor{background:rgba(255,194,77,.16);color:var(--gold)} .roletag.feeder{background:rgba(19,133,240,.14);color:var(--teal)}
+  .roletag.solo{background:rgba(95,168,255,.16);color:#9fc6ff} .roletag.uc{background:rgba(255,138,61,.16);color:var(--amber)}
+  .dot-s{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+  .dot-s.op{background:#3a9bf5;box-shadow:0 0 5px #3a9bf5} .dot-s.uc{background:var(--amber)}
+  #pf-bars .barrow{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:11px}
+  #pf-bars .barrow .nm{width:120px;flex:0 0 auto;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #pf-bars .bar{flex:1;height:18px;border-radius:5px;background:rgba(255,255,255,.05);overflow:hidden}
+  #pf-bars .bar i{display:block;height:100%;border-radius:5px}
+  #pf-bars .barval{width:54px;text-align:right;font-family:var(--mono);font-weight:800}
+  #pf-foot{margin-top:14px;font-size:11px;color:var(--muted);font-family:var(--mono);letter-spacing:.02em}
+
+  /* ===== popups ===== */
+  .maplibregl-popup{max-width:290px!important}
+  .maplibregl-popup-content{background:rgba(10,22,40,.97);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:15px 16px;box-shadow:var(--shadow);font-family:var(--font)}
+  .maplibregl-popup-tip{border-top-color:rgba(10,22,40,.97)!important;border-bottom-color:rgba(10,22,40,.97)!important}
+  .maplibregl-popup-content .pt{font-size:15px;font-weight:800}
+  .maplibregl-popup-content .pr{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:7px;color:var(--muted)}
+  .maplibregl-popup-content .pr b{color:var(--ink);font-weight:600;text-align:right}
+  .maplibregl-popup-content .badge{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;color:#9fc6ff}
+  .maplibregl-popup-content .badge i{width:7px;height:7px;border-radius:50%;background:#3a9bf5;box-shadow:0 0 6px #3a9bf5}
+  .maplibregl-popup-close-button{color:var(--muted);font-size:18px;padding:2px 8px}
+
+  /* ===== toast ===== */
+  #toast{position:absolute;left:50%;top:84px;transform:translateX(-50%);background:rgba(8,18,32,.94);border:1px solid var(--line);color:var(--ink);padding:9px 16px;border-radius:30px;font-size:12.5px;letter-spacing:.02em;opacity:0;transition:.35s;pointer-events:none;box-shadow:var(--shadow);z-index:9}
+  #toast.show{opacity:1} #toast b{color:var(--teal)}
+
+  /* ===== loader ===== */
+  #loader{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(120% 120% at 50% 40%,#0c1d33,#06101c);transition:opacity .7s}
+  #loader.hide{opacity:0;pointer-events:none}
+  #loader .whale{width:98px;animation:swim 3.4s ease-in-out infinite;filter:drop-shadow(0 0 16px rgba(19,133,240,.5))}
+  #loader .whale path{fill:#1f8ef1}
+  @keyframes swim{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
+  #loader .lt{margin-top:18px;font-weight:800;letter-spacing:.2em;font-size:14px;text-align:center}
+  #loader .lt b{color:var(--teal)}
+  #loader .ls{margin-top:8px;font-size:12px;color:var(--muted);letter-spacing:.08em;text-align:center}
+  #loader .bar{margin:18px auto 0;width:180px;height:3px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+  #loader .bar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,transparent,var(--teal),transparent);animation:slide 1.3s linear infinite}
+  @keyframes slide{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+
+  /* ===== responsive ===== */
+  #mobile-hint{display:none;position:absolute;top:78px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--muted);letter-spacing:.05em;pointer-events:none;z-index:7}
+  @media(max-width:1180px){
+    #rightrail{width:262px} #leftrail{width:258px}
+  }
+  @media(max-width:900px){
+    #leftrail,#mini-schem{display:none!important}
+    #byoc-side{width:min(92vw,340px)}
+  }
+  @media(max-width:720px){
+    #grain{display:none}
+    #rightrail{display:none}
+    #brand .tag{display:none} #brand-logo{height:22px}
+    #topbar{gap:8px;padding:0 10px}
+    #modes{margin:0 auto 0 4px;padding:2px} .mode-tab{padding:8px 9px;font-size:10px;letter-spacing:.04em}
+    #sysbar #chips,#clock,#status-lamp{display:none}
+    #legend{display:none}
+    #caption .ttl{font-size:19px} #caption{bottom:108px}
+    #mobile-hint{display:block}
+    #byoc-side{top:74px;padding:12px;max-height:46vh;overflow-y:auto}
+    #byoc-seq{bottom:14px} #byoc-seq .stage{min-width:0;padding:7px 8px}
+    #byoc-seq .stage .sl{display:none}
+    #pf-grid > div:first-child{overflow-x:auto}
+    table.pf{min-width:480px}
+  }
+  @media(max-width:480px){ #brand-logo{height:20px} #modes{margin-left:8px} }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important }
+  }
+</style>
+</head>
+<body class="film">
+<div id="map"></div>
+<div id="vignette"></div>
+<div id="topfade"></div>
+<div id="botfade"></div>
+<div id="grain"></div>
+<div id="lb-top"></div>
+<div id="lb-bot"></div>
+
+<div id="ui">
+  <!-- ===== TOP COMMAND BAR ===== -->
+  <div id="topbar" class="panel">
+    <div id="brand">
+      <svg id="brand-logo" viewBox="0 0 269 40" xmlns="http://www.w3.org/2000/svg" fill="none" role="img" aria-label="Blue Whale Energy"><path fill="#eaf3fb" d="M189.352 31.32c-4.613 0-7.707-3.18-7.707-7.42 0-4.127 2.893-7.307 7.22-7.307 4.269 0 6.733 3.152 6.733 6.705 0 1.375-.315 2.149-1.547 2.149h-8.538c.429 1.776 1.891 2.75 4.154 2.75 1.089 0 2.12-.2 3.267-.86.2-.114.343-.085.487.115l1.06 1.462c.143.2.114.4-.144.63-1.203 1.203-3.008 1.776-4.985 1.776Zm-3.897-8.653h6.619c-.229-1.862-1.49-2.808-3.18-2.808-1.748 0-3.095.946-3.439 2.808Zm12.153 8.334c-.258 0-.43-.172-.43-.43V17.393c0-.258.172-.43.43-.43h2.979c.258 0 .43.115.43.459l.115 1.662c.802-1.433 2.148-2.464 4.239-2.464 2.923 0 5.071 2.12 5.071 5.787v8.164c0 .258-.2.43-.458.43h-3.066c-.257 0-.429-.172-.429-.43v-7.276c0-1.977-.917-3.037-2.607-3.037-1.662 0-2.75 1.06-2.75 3.037v7.276c0 .258-.172.43-.43.43h-3.094Zm22.129.017c-4.613 0-7.708-3.18-7.708-7.42 0-4.127 2.894-7.307 7.221-7.307 4.269 0 6.733 3.152 6.733 6.704 0 1.376-.315 2.15-1.547 2.15h-8.538c.429 1.776 1.891 2.75 4.154 2.75 1.089 0 2.12-.2 3.266-.86.201-.114.344-.085.488.115l1.06 1.461c.143.2.114.401-.144.63-1.203 1.204-3.008 1.777-4.985 1.777Zm-3.897-8.653h6.619c-.229-1.862-1.49-2.808-3.18-2.808-1.748 0-3.095.946-3.439 2.808Zm12.156 8.636c-.258 0-.43-.172-.43-.43V17.393c0-.258.172-.43.43-.43h2.979c.258 0 .401.115.43.459l.115 1.805c.487-1.49 1.375-2.607 3.036-2.607.659 0 1.06.172 1.29.344.2.143.257.315.257.573v2.52c0 .344-.2.43-.573.344a3.73 3.73 0 0 0-1.031-.143c-1.948 0-2.979 1.29-2.979 3.295v7.018c0 .258-.172.43-.43.43h-3.094Zm16.17 6.833c-2.183 0-4.278-.599-5.714-1.676-.299-.209-.329-.598-.179-.867l.868-1.645c.149-.3.418-.42.747-.24 1.287.718 2.603 1.077 3.89 1.077 2.064 0 4.188-.897 4.188-3.62v-1.585c-.928 1.316-2.453 2.124-4.547 2.124-4.129 0-6.911-3.022-6.911-7.36 0-4.308 2.782-7.359 6.911-7.359 2.154 0 3.649.778 4.577 2.154l.06-1.346c0-.27.209-.449.478-.449h2.932c.269 0 .449.18.449.449v13.402c0 5.265-4.129 6.94-7.749 6.94Zm-3.619-13.792c0 2.244 1.555 3.65 3.679 3.65 2.094 0 3.59-1.406 3.59-3.65 0-2.243-1.496-3.65-3.59-3.65-2.124 0-3.679 1.437-3.679 3.65Zm16.05 13.139c-.326 0-.504-.178-.356-.504l2.107-5.102-5.607-14.061c-.119-.327.03-.505.356-.505h3.263c.237 0 .445.119.534.356l3.471 9.434 3.441-9.434a.543.543 0 0 1 .534-.356h3.263c.326 0 .474.178.356.505l-7.683 19.311a.543.543 0 0 1-.534.356h-3.145ZM66.77 30.984c-.257 0-.43-.172-.43-.43V10.93c0-.258.173-.43.43-.43h3.123c.258 0 .43.172.43.43v19.625c0 .258-.172.43-.43.43H66.77Zm57.561.019c-.258 0-.43-.172-.43-.43V10.948c0-.257.172-.43.43-.43h3.094c.258 0 .43.173.43.43v8.137c.802-1.433 2.148-2.464 4.24-2.464 2.922 0 5.071 2.12 5.071 5.787v8.165c0 .258-.201.43-.459.43h-3.065c-.258 0-.43-.172-.43-.43v-7.276c0-1.977-.917-3.037-2.607-3.037-1.662 0-2.75 1.06-2.75 3.037v7.276c0 .258-.172.43-.43.43h-3.094Zm31.298-.019c-.258 0-.43-.172-.43-.43V10.93c0-.258.172-.43.43-.43h3.122c.258 0 .43.172.43.43v19.625c0 .258-.172.43-.43.43h-3.122Zm12.856.335c-4.613 0-7.707-3.18-7.707-7.42 0-4.126 2.894-7.306 7.22-7.306 4.269 0 6.732 3.151 6.732 6.704 0 1.375-.315 2.148-1.547 2.148h-8.537c.429 1.777 1.891 2.75 4.154 2.75 1.089 0 2.12-.2 3.266-.859.2-.114.344-.086.487.115l1.06 1.461c.143.2.115.401-.143.63-1.203 1.204-3.008 1.777-4.985 1.777Zm-3.897-8.653h6.618c-.229-1.862-1.489-2.807-3.18-2.807-1.747 0-3.094.945-3.438 2.807Zm-19.261 8.662c-3.954 0-6.675-3.18-6.675-7.363 0-4.154 2.721-7.363 6.675-7.363 2.12 0 3.639.86 4.584 2.32l.057-1.546c0-.258.172-.43.43-.43h2.808c.258 0 .429.172.429.43v13.178c0 .258-.2.43-.458.43h-2.779c-.258 0-.43-.172-.43-.43l-.057-1.547c-.974 1.433-2.492 2.321-4.584 2.321Zm-2.808-7.363c0 2.263 1.548 3.753 3.639 3.753 2.091 0 3.553-1.49 3.553-3.753s-1.462-3.753-3.553-3.753-3.639 1.518-3.639 3.753ZM94.25 31.319c-4.613 0-7.707-3.18-7.707-7.42 0-4.126 2.893-7.306 7.22-7.306 4.268 0 6.732 3.151 6.732 6.704 0 1.375-.315 2.148-1.547 2.148h-8.537c.43 1.777 1.89 2.75 4.154 2.75 1.088 0 2.12-.2 3.266-.859.2-.114.344-.086.487.115l1.06 1.461c.143.2.115.401-.143.63-1.204 1.204-3.009 1.777-4.985 1.777Zm-3.897-8.653h6.618c-.229-1.862-1.49-2.807-3.18-2.807-1.747 0-3.094.945-3.438 2.807Zm-13.49 8.63c-2.95 0-5.07-2.12-5.07-5.788v-8.165c0-.258.171-.43.429-.43h3.094c.258 0 .43.172.43.43v7.277c0 1.977.916 3.037 2.607 3.037 1.662 0 2.75-1.06 2.75-3.037v-7.277c0-.258.172-.43.43-.43h3.065c.258 0 .459.172.459.43v13.179c0 .258-.2.43-.459.43h-2.95c-.258 0-.402-.115-.43-.459l-.115-1.661c-.802 1.432-2.148 2.463-4.24 2.463Zm-18.7.032c-2.12 0-3.61-.888-4.584-2.32l-.057 1.547c0 .258-.172.43-.43.43h-2.807c-.258 0-.459-.172-.459-.43V10.93c0-.258.172-.43.43-.43h3.123c.258 0 .43.172.43.43v7.65c.945-1.261 2.406-1.978 4.354-1.978 3.925 0 6.647 3.21 6.647 7.363 0 4.183-2.722 7.363-6.647 7.363Zm-4.412-7.363c0 2.264 1.461 3.753 3.581 3.753 2.063 0 3.61-1.49 3.61-3.753 0-2.234-1.547-3.753-3.61-3.753-2.12 0-3.58 1.49-3.58 3.753Zm58.943 2.58v-6.098a.497.497 0 0 0-.993 0v6.098a4.809 4.809 0 0 1-2.965 4.437 4.801 4.801 0 0 1-1.72.364l-.118.001a4.797 4.797 0 0 1-4.436-2.964 4.775 4.775 0 0 1-.364-1.72l-.002-.118v-9.15s-.019-.17.153-.33.328-.145.328-.145h2.405s.152 0 .321.154c.165.15.167.32.167.32v9.15l.002.071a1.422 1.422 0 0 0 .417.94 1.424 1.424 0 0 0 1.556.31 1.434 1.434 0 0 0 .773-.774 1.44 1.44 0 0 0 .108-.546v-6.098a3.863 3.863 0 0 1 1.134-2.737 3.872 3.872 0 0 1 6.608 2.737v6.098a1.424 1.424 0 0 0 .882 1.32 1.426 1.426 0 0 0 1.974-1.32v-9.15s-.02-.154.147-.32c.167-.167.324-.155.324-.155h2.426s.141 0 .325.158c.165.142.152.316.152.316v9.15a4.808 4.808 0 0 1-1.406 3.397 4.81 4.81 0 0 1-3.396 1.406 4.804 4.804 0 0 1-4.802-4.802Z"/><path fill="#eaf3fb" d="M145.327 31.328c-3.954 0-6.675-3.18-6.675-7.363 0-4.154 2.721-7.363 6.675-7.363 2.12 0 3.639.86 4.584 2.32l.057-1.546c0-.258.172-.43.43-.43h2.808c.258 0 .429.172.429.43v13.178c0 .258-.2.43-.458.43h-2.779c-.258 0-.43-.172-.43-.43l-.057-1.547c-.974 1.433-2.492 2.321-4.584 2.321Zm-2.808-7.363c0 2.263 1.548 3.753 3.639 3.753 2.091 0 3.553-1.49 3.553-3.753s-1.462-3.753-3.553-3.753-3.639 1.518-3.639 3.753Zm-65.656 7.331c-2.95 0-5.07-2.12-5.07-5.788v-8.165c0-.258.171-.43.429-.43h3.094c.258 0 .43.172.43.43v7.277c0 1.977.916 3.037 2.607 3.037 1.662 0 2.75-1.06 2.75-3.037v-7.277c0-.258.172-.43.43-.43h3.065c.258 0 .459.172.459.43v13.179c0 .258-.2.43-.459.43h-2.95c-.258 0-.402-.115-.43-.459l-.115-1.661c-.802 1.432-2.148 2.463-4.24 2.463Zm78.766-.312c-.258 0-.43-.172-.43-.43V10.93c0-.258.172-.43.43-.43h3.122c.258 0 .43.172.43.43v19.625c0 .258-.172.43-.43.43h-3.122Zm12.856.335c-4.613 0-7.707-3.18-7.707-7.42 0-4.126 2.894-7.306 7.22-7.306 4.269 0 6.732 3.151 6.732 6.704 0 1.375-.315 2.148-1.547 2.148h-8.537c.429 1.777 1.891 2.75 4.154 2.75 1.089 0 2.12-.2 3.266-.859.2-.114.344-.086.487.115l1.06 1.461c.143.2.115.401-.143.63-1.203 1.204-3.008 1.777-4.985 1.777Zm-3.897-8.653h6.618c-.229-1.862-1.489-2.807-3.18-2.807-1.747 0-3.094.945-3.438 2.807Z"/><path fill="#1385F0" fill-rule="evenodd" d="M35.699 10.99c.683 0 1.237.554 1.237 1.237V24.68c0 .029-.002.058-.004.086C36.773 32.099 30.087 38 21.865 38 13.643 38 6.96 32.1 6.798 24.766a1.256 1.256 0 0 1-.003-.086V12.227c0-.683.554-1.237 1.237-1.237H35.7Zm-4.031 3.71a1.556 1.556 0 1 0 0 3.112 1.556 1.556 0 0 0 0-3.112Z" clip-rule="evenodd"/><path fill="#1385F0" d="M6.628 2c3.109 0 5.628 2.234 5.628 4.99v3.752c0 .683-.553 1.237-1.237 1.237H2.237A1.237 1.237 0 0 1 1 10.742V6.99C1 4.234 3.52 2 6.628 2Z"/></svg>
+      <div class="tag">Singapore&rsquo;s first battery-powered VPP</div>
+    </div>
+    <div id="modes">
+      <button class="mode-tab active" data-mode="live">LIVE MAP</button>
+      <button class="mode-tab" data-mode="byoc">BYOC</button>
+      <button class="mode-tab" data-mode="portfolio">PORTFOLIO</button>
+    </div>
+    <div id="sysbar">
+      <div id="status-lamp"><i></i>SYSTEM NOMINAL</div>
+      <div id="clock" class="mono">--:--:-- SGT</div>
+      <div id="chips">
+        <div class="chip teal"><div class="k">Fleet</div><div class="v" id="c-fleet">7.2<small>MW</small></div></div>
+        <div class="chip"><div class="k">Sites</div><div class="v">9</div></div>
+        <div class="chip gold"><div class="k">Anchor</div><div class="v">2<small>MW</small></div></div>
+        <div class="chip teal"><div class="k">VPP pool</div><div class="v">1.1<small>MW</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="mobile-hint">Tap pins for site details · use the mode tabs above</div>
+
+  <!-- ===== LEFT RAIL ===== -->
+  <div id="leftrail" class="panel">
+    <h3>Portfolio<span id="lr-sum">9 sites · 7.2 MW</span></h3>
+    <div id="site-list"></div>
+  </div>
+
+  <!-- ===== RIGHT RAIL ===== -->
+  <div id="rightrail">
+    <div class="module panel">
+      <div class="mh"><span class="t">Fleet Power</span><span class="x" id="fp-cap">/ 7.2 MW</span></div>
+      <div id="gauge-wrap">
+        <svg id="gauge" width="92" height="58" viewBox="0 0 92 58">
+          <path d="M8 54 A38 38 0 0 1 84 54" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="8" stroke-linecap="round"/>
+          <path id="gauge-arc" d="M8 54 A38 38 0 0 1 84 54" fill="none" stroke="url(#gg)" stroke-width="8" stroke-linecap="round" stroke-dasharray="119" stroke-dashoffset="119"/>
+          <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#0c66cf"/><stop offset="1" stop-color="#5fa8ff"/></linearGradient></defs>
+        </svg>
+        <div>
+          <div id="gauge-val" class="mono">0.0<small>MW</small></div>
+          <div id="gauge-sub">dispatching now · illustrative</div>
+          <div id="gauge-lamp"><i></i>GRID-RESPONSIVE</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="module panel">
+      <div class="mh"><span class="t">Jurong Pier Substation</span><span class="x">3.1 MW</span></div>
+      <div class="sub-track">
+        <div class="sub-seg f" style="width:35.48%"></div>
+        <div class="sub-seg a" style="width:64.52%"></div>
+      </div>
+      <div class="sub-legend">
+        <span class="tl">▍feeders <b>1.1</b></span>
+        <span class="gl">▍DayOne <b>2.0</b></span>
+        <span class="hl">coordinated <b>3.1</b></span>
+      </div>
+    </div>
+
+    <div class="module panel" id="dossier">
+      <span class="dbadge feeder" id="d-badge">SELECT A SITE</span>
+      <div class="dn" id="d-name">Portfolio overview</div>
+      <div class="dr"><span>Capacity</span><b id="d-mw">— MW</b></div>
+      <div class="mwbar"><i id="d-mwbar" style="width:0%"></i></div>
+      <div class="dr"><span>Status</span><b class="txt" id="d-status">—</b></div>
+      <div class="dr"><span>Host site</span><b class="txt" id="d-host">—</b></div>
+      <div class="dr"><span>Substation</span><b class="txt" id="d-sub">—</b></div>
+      <div class="dr"><span>Network role</span><b class="txt" id="d-role">—</b></div>
+      <div class="pool-note" id="d-pool"></div>
+    </div>
+
+    <div class="module panel">
+      <div class="mh"><span class="t">Dispatch Log</span><span class="x">live</span></div>
+      <div id="dispatch"></div>
+      <div class="rail-foot">Telemetry illustrative · contracted capacity figures are exact</div>
+    </div>
+  </div>
+
+  <!-- ===== BYOC side panel ===== -->
+  <div id="byoc-side" class="panel">
+    <div class="be">How Bring-Your-Own-Capacity works</div>
+    <h2>DayOne &times; the Jurong Pier VPP</h2>
+    <p><span class="g">DayOne Data Centres</span> needs more grid import than the local Jurong&nbsp;Pier network can supply. Three nearby Blue&nbsp;Whale batteries deliver <b>1.1&nbsp;MW</b> of local congestion relief — a distributed <b>VPP</b> on the same substation — which unlocks the extra grid capacity DayOne otherwise couldn&rsquo;t get.</p>
+    <div id="gridcap">
+      <div class="gt">Grid import capacity</div>
+      <div class="barwrap">
+        <div class="limit" id="gc-limit" style="bottom:64%"><span>NETWORK LIMIT</span></div>
+        <div class="col"><div class="gseg head" id="gc-head" style="height:0%"></div><div class="gseg over" id="gc-over" style="height:18%"></div><div class="gseg demand" id="gc-demand" style="height:64%"></div></div>
+      </div>
+      <div class="statelabel blocked" id="gc-state">BLOCKED · network cannot support the load</div>
+      <div class="cap">Local congestion relief from 3 distributed BESS lets DayOne import more grid power than the local network alone could support.</div>
+    </div>
+  </div>
+
+  <!-- ===== BYOC stage sequencer ===== -->
+  <div id="byoc-seq" class="panel">
+    <div class="stage active" data-stage="0"><span class="sn">1 · THE DEMAND</span><span class="sl">DayOne needs more</span><span class="prog"><i></i></span></div>
+    <div class="stage" data-stage="1"><span class="sn">2 · THE FLEET</span><span class="sl">3 nearby BESS</span><span class="prog"><i></i></span></div>
+    <div class="stage" data-stage="2"><span class="sn">3 · THE POUR</span><span class="sl">1.1 MW relief</span><span class="prog"><i></i></span></div>
+    <div class="stage" data-stage="3"><span class="sn">4 · THE UNLOCK</span><span class="sl">Grid headroom</span><span class="prog"><i></i></span></div>
+  </div>
+
+  <!-- ===== narration / progress ===== -->
+  <div id="caption">
+    <div class="kick" id="cap-kick">BLUE WHALE ENERGY</div>
+    <div class="lt-rule"></div>
+    <div class="ttl" id="cap-title">Blue Whale Energy</div>
+    <div class="sub" id="cap-sub">Singapore C&amp;I battery storage portfolio</div>
+    <div id="progress"></div>
+  </div>
+
+  <!-- ===== controls ===== -->
+  <div id="controls" class="panel">
+    <div class="btn" id="btn-prev" title="Previous"><svg viewBox="0 0 24 24"><path d="M7 5h2v14H7zm3 7l9 7V5z"/></svg></div>
+    <div class="btn play" id="btn-play" title="Play / Pause"></div>
+    <div class="btn" id="btn-next" title="Next"><svg viewBox="0 0 24 24"><path d="M15 5h2v14h-2zM5 5l9 7-9 7z"/></svg></div>
+    <div class="btn" id="btn-restart" title="Restart"><svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></div>
+    <div class="btn toggle" id="btn-roam" title="Free camera"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3l2.5 5L20 12l-5.5 2L12 19l-2.5-5L4 12l5.5-2z"/></svg></div>
+    <div class="btn toggle" id="btn-cinema" title="Cinema (hide UI)"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM2 4v16h20V4zm4 2v2h2V6zm10 0v2h2V6zM6 16v2h2v-2zm10 0v2h2v-2z"/></svg></div>
+    <span class="ctl-label" id="ctl-label">Auto-tour</span>
+  </div>
+
+  <!-- ===== legend ===== -->
+  <div id="legend" class="panel">
+    <div class="row"><span class="g teal"></span><span><b>Blue</b> — VPP feeder BESS &middot; live</span></div>
+    <div class="row"><span class="g gold"></span><span><b>Gold</b> — DayOne anchor (BYOC)</span></div>
+    <div class="row"><span class="g sky"></span><span><b>Sky blue</b> — standalone BESS &middot; live</span></div>
+    <div class="row"><span class="g amber"></span><span><b>Amber</b> — under construction</span></div>
+    <div class="row"><span class="g flow"></span><span><b>Flow</b> — VPP feeders &rarr; DayOne</span></div>
+    <div class="keys"><b>Keys</b> · 1/2/3 modes · Space play · &larr;&rarr; step · R restart</div>
+  </div>
+
+  <!-- ===== mini schematic ===== -->
+  <div id="mini-schem" class="panel">
+    <div class="mt"><span>VPP <b>BYOC</b></span><span style="color:var(--gold)">3.1 MW</span></div>
+    <svg viewBox="0 0 160 78">
+      <line x1="30" y1="16" x2="120" y2="39" stroke="#2f6f7e" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <line x1="30" y1="39" x2="120" y2="39" stroke="#2f6f7e" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <line x1="30" y1="62" x2="120" y2="39" stroke="#2f6f7e" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <circle cx="30" cy="16" r="5" fill="#1385f0"/><circle cx="30" cy="39" r="6" fill="#1385f0"/><circle cx="30" cy="62" r="6" fill="#1385f0"/>
+      <circle cx="120" cy="39" r="10" fill="#ffc24d"/><circle cx="120" cy="39" r="15" fill="none" stroke="#ffc24d" stroke-opacity=".5" stroke-width="1.4"/>
+      <text x="120" y="42" text-anchor="middle" font-size="8" font-weight="800" fill="#3a2300">DC</text>
+    </svg>
+    <div class="cta">How BYOC works ▸</div>
+  </div>
+
+  <!-- ===== portfolio sheet ===== -->
+  <div id="portfolio">
+    <div id="pf-kpis">
+      <div class="kpi"><div class="v">7.2<small> MW</small></div><div class="k">Fleet under management</div></div>
+      <div class="kpi teal"><div class="v">1.1<small> MW</small></div><div class="k">VPP pool → DayOne</div></div>
+      <div class="kpi gold"><div class="v">3.1<small> MW</small></div><div class="k">Coordinated · Jurong Pier</div></div>
+      <div class="kpi gold"><div class="v">1</div><div class="k">Anchor customer (DayOne)</div></div>
+    </div>
+    <div id="pf-grid">
+      <div>
+        <table class="pf" id="pf-table">
+          <thead><tr>
+            <th data-sort="name">Site</th><th data-sort="area">Area</th><th data-sort="mw">MW</th>
+            <th data-sort="status">Status</th><th data-sort="role">Role</th><th data-sort="sub">Substation</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="pf-foot" class="mono">7.2 MW · 9 sites · 1.1 MW VPP pool · 3.1 MW coordinated on Jurong Pier</div>
+      </div>
+      <div id="pf-bars"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<!-- loader -->
+<div id="loader">
+  <div>
+    <svg class="whale" viewBox="0 0 38 40" xmlns="http://www.w3.org/2000/svg" fill="none" style="display:block;margin:0 auto" aria-hidden="true"><path fill="#1385F0" fill-rule="evenodd" d="M35.699 10.99c.683 0 1.237.554 1.237 1.237V24.68c0 .029-.002.058-.004.086C36.773 32.099 30.087 38 21.865 38 13.643 38 6.96 32.1 6.798 24.766a1.256 1.256 0 0 1-.003-.086V12.227c0-.683.554-1.237 1.237-1.237H35.7Zm-4.031 3.71a1.556 1.556 0 1 0 0 3.112 1.556 1.556 0 0 0 0-3.112Z" clip-rule="evenodd"/><path fill="#1385F0" d="M6.628 2c3.109 0 5.628 2.234 5.628 4.99v3.752c0 .683-.553 1.237-1.237 1.237H2.237A1.237 1.237 0 0 1 1 10.742V6.99C1 4.234 3.52 2 6.628 2Z"/></svg>
+    <div class="lt">BLUE <b>WHALE</b> ENERGY</div>
+    <div class="ls" id="loader-sub">Charting the Singapore grid…</div>
+    <div class="bar"><i></i></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   Blue Whale Energy — GRIDSCOPE · Singapore BESS 3D
+   Self-contained · MapLibre GL JS + OpenFreeMap (no API key)
+   ============================================================ */
+
+/* ---------- Portfolio data (coordinates real, verified) ---------- */
+const SITES = [
+  { id:"neythal", name:"114 Neythal Road", short:"Neythal Rd", postal:"628601",
+    area:"Pioneer · Jurong West", host:"Sunrise Industrial Building", mw:0.1, status:"operational",
+    role:"feeder", grp:"vpp", lng:103.698909, lat:1.326050, accent:"#1385f0", core:"#dcecff" },
+  { id:"chinbee", name:"20 Chin Bee Road", short:"Chin Bee Rd", postal:"619828",
+    area:"Chin Bee Industrial Estate", host:"Chin Bee Industrial Estate", mw:0.5, status:"operational",
+    role:"feeder", grp:"vpp", lng:103.712998, lat:1.331349, accent:"#1385f0", core:"#dcecff" },
+  { id:"third", name:"8 Third Chin Bee Road", short:"3rd Chin Bee Rd", postal:"618684",
+    area:"Taman Jurong", host:"Avient Building", mw:0.5, status:"operational",
+    role:"feeder", grp:"vpp", lng:103.716976, lat:1.332373, accent:"#1385f0", core:"#dcecff" },
+  { id:"dayone", name:"DayOne Data Centres", short:"DayOne DC", postal:"619478",
+    area:"21 Jalan Buroh · Jurong", host:"DayOne Data Centres", mw:2.0, status:"operational",
+    role:"anchor", grp:"vpp", anchor:true, lng:103.704110, lat:1.314618, accent:"#ffc24d", core:"#fff0d0" },
+  { id:"katoen", name:"Katoen Natie (Singapore)", short:"Katoen Natie", postal:"627841",
+    area:"1 Banyan Pl · Jurong Island", host:"Katoen Natie Singapore", mw:1.3, status:"operational",
+    role:"standalone", grp:"solo", lng:103.675980, lat:1.263519, accent:"#5fa8ff", core:"#dcecff" },
+  { id:"expo", name:"Singapore EXPO", short:"Singapore EXPO", postal:"486150",
+    area:"1 Expo Dr · Changi East", host:"Singapore EXPO", mw:2.0, status:"construction",
+    role:"uc", grp:"solo", lng:103.960360, lat:1.334402, accent:"#ff8a3d", core:"#ffd9b0" },
+  { id:"onenorth", name:"71 Ayer Rajah Crescent", short:"BLK71", postal:"139951",
+    area:"JTC LaunchPad · one-north", host:"JTC LaunchPad @ one-north", mw:0.01, status:"operational",
+    role:"standalone", grp:"solo", lng:103.786687, lat:1.296735, accent:"#5fa8ff", core:"#dcecff" },
+  { id:"ikea", name:"IKEA Tampines", short:"IKEA Tampines", postal:"528764",
+    area:"Tampines North · East", host:"IKEA Tampines", mw:0.5, status:"operational",
+    role:"standalone", grp:"solo", lng:103.932186, lat:1.374295, accent:"#5fa8ff", core:"#dcecff" },
+  { id:"schneider", name:"Schneider Electric HQ", short:"Schneider Electric", postal:"339505",
+    area:"Kallang · Central", host:"Schneider Electric Regional HQ", mw:0.3, status:"operational",
+    role:"standalone", grp:"solo", lng:103.866640, lat:1.312750, accent:"#5fa8ff", core:"#dcecff" }
+];
+const byId = id => SITES.find(s=>s.id===id);
+const idxOf = id => SITES.findIndex(s=>s.id===id);
+const BESS = SITES.filter(s=>!s.anchor);
+const ANCHOR = SITES.find(s=>s.anchor);
+const FEEDERS = SITES.filter(s=>s.role==="feeder");
+const CLUSTER_MEMBERS = SITES.filter(s=>s.grp==="vpp");                 // DayOne + 3 feeders (the Jurong Pier knot)
+const FLEET_MW = SITES.reduce((a,s)=>a+s.mw,0);                          // 6.4
+const VPP_POOL_MW = FEEDERS.reduce((a,s)=>a+s.mw,0);                     // 1.1
+const VPP_TOTAL_MW = ANCHOR.mw + VPP_POOL_MW;                            // 3.1
+const VPP_CENTER = [
+  CLUSTER_MEMBERS.reduce((a,s)=>a+s.lng,0)/CLUSTER_MEMBERS.length,
+  CLUSTER_MEMBERS.reduce((a,s)=>a+s.lat,0)/CLUSTER_MEMBERS.length
+];
+// substation glyph ~ between feeders and anchor (NE of DayOne)
+const SUBSTATION = [ (ANCHOR.lng + VPP_CENTER[0])/2, (ANCHOR.lat + VPP_CENTER[1])/2 + 0.002 ];
+
+const roleLabel = s => s.role==="anchor" ? "Anchor · BYOC"
+  : s.role==="feeder" ? "Feeds DayOne VPP"
+  : s.role==="uc" ? "Standalone · commissioning" : "Standalone";
+const roleClass = s => s.role==="anchor"?"anchor":s.role==="feeder"?"feeder":s.role==="uc"?"uc":"solo";
+/* capacity number string — sub-100 kW sites need 2 dp so a 10 kW asset doesn't render as "0.0" */
+const fmtCap = mw => mw<0.1 ? mw.toFixed(2) : mw.toFixed(1);
+
+/* quadratic-bezier arc from a feeder to the anchor (subtle bow) */
+function arcPts(s,a,n){
+  const cx=(s.lng+a.lng)/2, cy=(s.lat+a.lat)/2, dx=a.lng-s.lng, dy=a.lat-s.lat, off=0.18;
+  const ctrl=[cx - dy*off, cy + dx*off], pts=[];
+  for(let i=0;i<=n;i++){ const t=i/n,u=1-t;
+    pts.push([u*u*s.lng+2*u*t*ctrl[0]+t*t*a.lng, u*u*s.lat+2*u*t*ctrl[1]+t*t*a.lat]); }
+  return pts;
+}
+const ARCS = FEEDERS.map(s=>({from:s, pts:arcPts(s,ANCHOR,52)}));
+const beamH = mw => 150 + mw*170;     // 0.1→167 · 0.5→235 · 1.3→371 · 2.0→490
+const coreH = mw => 165 + mw*175;
+
+/* ---------- helpers ---------- */
+function safeSet(id,p,v){ try{ if(map.getLayer(id)) map.setPaintProperty(id,p,v); }catch(e){} }
+function safeLayout(id,p,v){ try{ if(map.getLayer(id)) map.setLayoutProperty(id,p,v); }catch(e){} }
+function safeFilter(id,f){ try{ if(map.getLayer(id)) map.setFilter(id,f); }catch(e){} }
+const easeInOut = t => t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smoothstep=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+const REDUCE = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const fc = feats => ({type:"FeatureCollection",features:feats});
+const withProps = (f,p)=>{ Object.assign(f.properties,p); return f; };
+function circle(lng,lat,r,pts){
+  pts=pts||56; const coords=[], er=6378137;
+  const dLat=(r/er)*(180/Math.PI), dLng=(r/(er*Math.cos(Math.PI*lat/180)))*(180/Math.PI);
+  for(let i=0;i<=pts;i++){ const a=2*Math.PI*i/pts; coords.push([lng+dLng*Math.cos(a), lat+dLat*Math.sin(a)]); }
+  return {type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[coords]}};
+}
+
+/* ============================================================
+   3D energy-flow — raw-WebGL custom layer (additive glow).
+   Glowing arcs LIFT off the ground at each C&I feeder and curve
+   into DayOne, with a traveling energy pulse + packets flowing
+   feeder->anchor. Teal at source -> gold at DayOne. Self-contained
+   (no deps); styleScene falls back to the 2D flow if setup fails.
+   ============================================================ */
+const FLOW = { wire:null, wireCount:0, packets:[], dense:[], PK:10, boost:0 };
+function buildFlow3DData(){
+  const N=200, MC=maplibregl.MercatorCoordinate, wire=[];
+  FLOW.dense=[]; FLOW.packets=[];
+  ARCS.forEach((arc,ai)=>{
+    const f=arc.from, a=ANCHOR;
+    const mx=(a.lng-f.lng)*111320*Math.cos(Math.PI*f.lat/180), my=(a.lat-f.lat)*110540;
+    const peak=clamp(Math.hypot(mx,my)*0.16, 90, 300);                            // arc apex (m) — low skim
+    const cx=(f.lng+a.lng)/2-(a.lat-f.lat)*0.18, cy=(f.lat+a.lat)/2+(a.lng-f.lng)*0.18; // match the ground-arc bow
+    const pts=[];
+    for(let i=0;i<=N;i++){ const t=i/N, u=1-t;
+      const lng=u*u*f.lng+2*u*t*cx+t*t*a.lng, lat=u*u*f.lat+2*u*t*cy+t*t*a.lat;
+      const m=MC.fromLngLat({lng,lat}, peak*Math.sin(Math.PI*t));
+      pts.push([m.x,m.y,m.z]); wire.push(m.x,m.y,m.z,t);
+    }
+    FLOW.dense.push(pts);
+    for(let p=0;p<FLOW.PK;p++) FLOW.packets.push({arc:ai, phase:(p+ai*0.37)/FLOW.PK});
+  });
+  FLOW.wire=new Float32Array(wire); FLOW.wireCount=wire.length/4;
+}
+const flow3DLayer = {
+  id:"vpp-3d-flow", type:"custom", renderingMode:"3d",
+  onAdd(m, gl){
+    const VS=`attribute vec3 a_pos; attribute float a_u;
+      uniform mat4 u_matrix; uniform float u_time,u_boost,u_fade,u_size,u_pulse,u_bands;
+      varying float v_b; varying float v_m;
+      void main(){
+        gl_Position = u_matrix * vec4(a_pos,1.0);
+        float flow = u_time*(0.55+1.5*u_boost);
+        float s = sin((a_u*u_bands - flow)*6.2831853);
+        float pulse = pow(max(s,0.0), 7.0);
+        float base = mix(0.14,0.40,u_boost);
+        float b = (u_pulse>0.5) ? (base + (0.55+0.8*u_boost)*pulse) : (0.8+0.6*u_boost);
+        v_b = b*u_fade; v_m = clamp(a_u + u_boost*0.30, 0.0, 1.0);
+        gl_PointSize = u_size*u_fade;
+      }`;
+    const FS=`precision mediump float;
+      uniform vec3 u_colA,u_colB;
+      varying float v_b; varying float v_m;
+      void main(){
+        vec2 d = gl_PointCoord-0.5; float r = length(d)*2.0;
+        float glow = exp(-r*r*4.5);
+        vec3 col = mix(u_colA,u_colB,v_m);
+        gl_FragColor = vec4(col, glow*v_b);
+      }`;
+    const mk=(t,src)=>{ const s=gl.createShader(t); gl.shaderSource(s,src); gl.compileShader(s);
+      if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error("shader: "+gl.getShaderInfoLog(s)); return s; };
+    const p=gl.createProgram(); gl.attachShader(p,mk(gl.VERTEX_SHADER,VS)); gl.attachShader(p,mk(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error("link: "+gl.getProgramInfoLog(p));
+    this.p=p; this.aPos=gl.getAttribLocation(p,"a_pos"); this.aU=gl.getAttribLocation(p,"a_u");
+    this.u={}; ["u_matrix","u_time","u_boost","u_fade","u_size","u_pulse","u_bands","u_colA","u_colB"].forEach(n=>this.u[n]=gl.getUniformLocation(p,n));
+    this.wb=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,this.wb); gl.bufferData(gl.ARRAY_BUFFER,FLOW.wire,gl.STATIC_DRAW);
+    this.pa=new Float32Array(FLOW.packets.length*4); this.pb=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.pb); gl.bufferData(gl.ARRAY_BUFFER,this.pa,gl.DYNAMIC_DRAW);
+    this.t0=performance.now();
+  },
+  render(gl, args){
+    if(!this.p) return;
+    const fade=smoothstep(10.8,12.3,map.getZoom());
+    if(fade<=0.002) return;                                   // zoomed out: skip draw + repaint so the map can idle
+    const mat=(args && args.defaultProjectionData) ? args.defaultProjectionData.mainMatrix : args;
+    if(!mat) return;
+    FLOW.boost += (((typeof flowBoost!=="undefined"&&flowBoost)?1:0) - FLOW.boost)*0.06;
+    const now=performance.now();
+    const active = !document.hidden && !REDUCE && (now-lastInteract < FLOW_IDLE_MS);  // quiesce when on-screen but user idle
+    const time=(now-this.t0)/1000; if(active) this.tFreeze=time;
+    const uT = active ? time : (this.tFreeze||0);
+    if(active && now-(this.tLast||0) >= 33){          // rebuild flowing packets at ~30fps
+      this.tLast=now;
+      const arr=this.pa, speed=0.045+0.11*FLOW.boost; let o=0;
+      for(let k=0;k<FLOW.packets.length;k++){ const pk=FLOW.packets[k], dn=FLOW.dense[pk.arc], L=dn.length-1;
+        let t=(pk.phase+time*speed)%1; if(t<0)t+=1; const fi=t*L, i0=Math.floor(fi), i1=Math.min(L,i0+1), fr=fi-i0, A=dn[i0], B=dn[i1];
+        arr[o++]=A[0]+(B[0]-A[0])*fr; arr[o++]=A[1]+(B[1]-A[1])*fr; arr[o++]=A[2]+(B[2]-A[2])*fr; arr[o++]=t; }
+      gl.bindBuffer(gl.ARRAY_BUFFER,this.pb); gl.bufferSubData(gl.ARRAY_BUFFER,0,arr);
+    }
+    gl.useProgram(this.p);
+    gl.uniformMatrix4fv(this.u.u_matrix,false,mat);
+    gl.uniform1f(this.u.u_time,uT); gl.uniform1f(this.u.u_boost,FLOW.boost); gl.uniform1f(this.u.u_fade,fade); gl.uniform1f(this.u.u_bands,3.0);
+    gl.uniform3f(this.u.u_colA,0.30,0.64,1.0); gl.uniform3f(this.u.u_colB,1.0,0.78,0.30);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.enableVertexAttribArray(this.aPos); gl.enableVertexAttribArray(this.aU);
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.wb);                                       // glowing wire (traveling pulse)
+    gl.vertexAttribPointer(this.aPos,3,gl.FLOAT,false,16,0); gl.vertexAttribPointer(this.aU,1,gl.FLOAT,false,16,12);
+    gl.uniform1f(this.u.u_pulse,1.0); gl.uniform1f(this.u.u_size,8.5);
+    gl.drawArrays(gl.POINTS,0,FLOW.wireCount);
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.pb);                                       // flowing energy packets
+    gl.vertexAttribPointer(this.aPos,3,gl.FLOAT,false,16,0); gl.vertexAttribPointer(this.aU,1,gl.FLOAT,false,16,12);
+    gl.uniform1f(this.u.u_pulse,0.0); gl.uniform1f(this.u.u_size,22.0);
+    gl.drawArrays(gl.POINTS,0,FLOW.packets.length);
+    gl.disableVertexAttribArray(this.aPos); gl.disableVertexAttribArray(this.aU);  // don't leak attrib state (WebGL1 path)
+    gl.depthMask(true);                                                          // restore depth write for following layers
+    if(active) map.triggerRepaint();
+  }
+};
+
+/* ---------- Map ---------- */
+let fatal=false; var loaderTick=null, started=false;
+function showFatal(msg){
+  if(fatal||started) return; fatal=true;
+  try{ if(loaderTick) clearInterval(loaderTick); }catch(e){}
+  const l=document.getElementById("loader");
+  if(!l) return;
+  const bar=l.querySelector(".bar"); if(bar) bar.style.display="none";
+  const whale=l.querySelector(".whale"); if(whale) whale.style.animation="none";
+  const sub=document.getElementById("loader-sub");
+  if(sub){ sub.textContent=msg||"3D map unavailable on this device or browser"; sub.style.color="#9fb4c9"; }
+  const lt=l.querySelector(".lt");
+  if(lt){ const facts=document.createElement("div");
+    facts.style.cssText="margin-top:14px;font-size:12px;letter-spacing:.12em;color:var(--teal);text-align:center";
+    facts.textContent="9 SITES · 7.2 MW FLEET"; lt.parentNode.appendChild(facts); }
+  l.style.pointerEvents="auto"; // keep visible (do NOT add .hide which would fade it out)
+}
+
+let map=null;
+try{
+  if(typeof maplibregl==="undefined") throw new Error("maplibre-gl failed to load");
+  map = new maplibregl.Map({
+    container:"map", style:"https://tiles.openfreemap.org/styles/liberty",
+    center:[103.84,1.345], zoom:9.7, pitch:0, bearing:0,
+    maxPitch:80, antialias:true, attributionControl:false, dragRotate:true
+  });
+  map.addControl(new maplibregl.AttributionControl({compact:true}), "bottom-right");
+  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), "bottom-right");
+  // Strip basemap symbol layers at the EARLIEST point (before the first tiles lay out) so their
+  // layout expressions never evaluate — prevents basemap "Expected number, null" console noise.
+  map.once("styledata",()=>{ try{
+    map.getStyle().layers.filter(l=>l.type==="symbol").map(l=>l.id).forEach(id=>{ try{ map.removeLayer(id); }catch(e){} });
+  }catch(e){} });
+}catch(err){
+  console.error("map init failed", err);
+  showFatal("3D map unavailable on this device or browser");
+}
+let flow3D=false;   // true once the WebGL energy-flow layer is live (else the 2D flow runs)
+let lastInteract=performance.now(); const FLOW_IDLE_MS=60000;   // 3D flow stops self-repainting after this idle gap (battery)
+
+/* ============================================================
+   styleScene — dark recolor + DECLUTTER + 3D + beacons
+   ============================================================ */
+function styleScene(){
+  let buildingSource="openmaptiles";
+  // collect basemap building extrusions + ALL basemap symbol layers, then REMOVE them.
+  // (Removing — not just hiding — stops their tile-layout expressions evaluating, which kills the
+  //  basemap's benign "Expected number, found null" console noise AND fully declutters the map.)
+  const removeIds=[];
+  map.getStyle().layers.forEach(l=>{
+    if(l["source-layer"]==="building"){ buildingSource=l.source; removeIds.push(l.id); }
+    else if(l.type==="symbol"){ removeIds.push(l.id); }
+  });
+  removeIds.forEach(id=>{ try{ map.removeLayer(id); }catch(e){} });
+
+  // recolour the remaining basemap (fills/lines) to a dark dusk palette
+  map.getStyle().layers.forEach(l=>{
+    const sl=l["source-layer"], id=l.id, t=l.type;
+    if(t==="symbol"){ return; }   // already removed
+    if(t==="background"){ safeSet(id,"background-color","#0a1422"); return; }
+    if(sl==="water"){ safeSet(id,"fill-color","#08243a"); }
+    else if(sl==="waterway"){ safeSet(id,"line-color","#0d2f47"); }
+    else if(sl==="landcover"){ safeSet(id,"fill-color","#0e2032"); safeSet(id,"fill-opacity",0.45); }
+    else if(sl==="landuse"){ safeSet(id,"fill-color","#0d1a2a"); safeSet(id,"fill-opacity",0.5); }
+    else if(sl==="park"){ safeSet(id,"fill-color","#11271d"); safeSet(id,"line-color","#1c3a2b"); }
+    else if(sl==="aeroway"){ safeSet(id,"fill-color","#101f30"); safeSet(id,"line-color","#22344a"); }
+    else if(sl==="transportation"){ const major=/motorway|trunk|primary|secondary|highway/i.test(id);
+      safeSet(id,"line-color", major ? "#2c465f" : "#152333"); }
+    else if(sl==="boundary"){ safeSet(id,"line-color","#243652"); }
+  });
+
+  // 3D buildings
+  if(!map.getLayer("bwe-3d-buildings")){
+    map.addLayer({ id:"bwe-3d-buildings", type:"fill-extrusion", source:buildingSource, "source-layer":"building", minzoom:13.5,
+      paint:{
+        "fill-extrusion-color":["interpolate",["linear"],["coalesce",["get","render_height"],3],
+          3,"#14304a", 12,"#1c3d59", 30,"#264d6b", 70,"#3a6885", 140,"#588ca8"],
+        "fill-extrusion-height":["interpolate",["linear"],["zoom"],13.5,0,15.2,["coalesce",["get","render_height"],4]],
+        "fill-extrusion-base":["coalesce",["get","render_min_height"],0],
+        "fill-extrusion-opacity":0.92, "fill-extrusion-vertical-gradient":true }});
+  }
+
+  /* ---- VPP relief arcs + flow ---- */
+  map.addSource("vpp-arcs",{type:"geojson",data:fc(ARCS.map(a=>({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:a.pts}})))});
+  map.addLayer({id:"vpp-arcs",type:"line",source:"vpp-arcs",minzoom:10.5,
+    layout:{"line-cap":"round","line-join":"round"},
+    paint:{"line-color":"#7fb8ff","line-width":1.6,"line-opacity":0.32,"line-dasharray":[2,3]}});
+  map.addSource("vpp-flow",{type:"geojson",data:fc([])});
+  map.addLayer({id:"vpp-flow",type:"circle",source:"vpp-flow",minzoom:10.5,
+    paint:{"circle-radius":["interpolate",["linear"],["zoom"],10.5,2,16,5.5],
+      "circle-color":["coalesce",["get","c"],"#ffd479"],"circle-blur":0.45,
+      "circle-opacity":["coalesce",["get","op"],0.6],"circle-stroke-color":"#fff6e0","circle-stroke-width":0.6}});
+
+  /* ---- congestion ring (BYOC) ---- */
+  map.addSource("bwe-congestion",{type:"geojson",data:fc([])});
+  map.addLayer({id:"bwe-congestion",type:"line",source:"bwe-congestion",
+    paint:{"line-color":["coalesce",["get","color"],"#ff5a4d"],"line-width":2.4,"line-opacity":["coalesce",["get","op"],0]}});
+
+  /* ---- ambient glow discs / ring / pulse ---- */
+  map.addSource("bwe-disc-out",{type:"geojson",data:fc(SITES.map(s=>withProps(circle(s.lng,s.lat,s.anchor?72:52),{color:s.accent})))});
+  map.addSource("bwe-disc-in",{type:"geojson",data:fc(SITES.map(s=>withProps(circle(s.lng,s.lat,s.anchor?30:22),{color:s.core})))});
+  map.addLayer({id:"bwe-disc-out",type:"fill",source:"bwe-disc-out",paint:{"fill-color":["get","color"],"fill-opacity":0.10}});
+  map.addLayer({id:"bwe-disc-in",type:"fill",source:"bwe-disc-in",paint:{"fill-color":["get","color"],"fill-opacity":0.20}});
+  map.addSource("bwe-ring",{type:"geojson",data:fc(SITES.map(s=>withProps(circle(s.lng,s.lat,s.anchor?40:30),{color:s.accent})))});
+  map.addLayer({id:"bwe-ring",type:"line",source:"bwe-ring",paint:{"line-color":["get","color"],"line-width":1.6,"line-opacity":0.5}});
+  map.addSource("bwe-pulse",{type:"geojson",data:fc(SITES.map(s=>withProps(circle(s.lng,s.lat,16),{color:s.accent})))});
+  map.addLayer({id:"bwe-pulse",type:"line",source:"bwe-pulse",paint:{"line-color":["get","color"],"line-width":2.4,"line-opacity":0.5}});
+
+  /* ---- vertical beams (height=MW) ---- */
+  map.addSource("bwe-beams",{type:"geojson",data:fc(SITES.map(s=>withProps(circle(s.lng,s.lat,s.anchor?10:7,18),{h:beamH(s.mw),color:s.accent})))});
+  map.addLayer({id:"bwe-beams",type:"fill-extrusion",source:"bwe-beams",minzoom:10.5,
+    paint:{"fill-extrusion-color":["coalesce",["get","color"],"#1385f0"],"fill-extrusion-height":["coalesce",["get","h"],200],"fill-extrusion-base":0,
+      "fill-extrusion-opacity":["interpolate",["linear"],["zoom"],10.5,0.04,12,0.16,14,0.24]}});
+  map.addSource("bwe-core",{type:"geojson",data:fc(SITES.map(s=>withProps(circle(s.lng,s.lat,s.anchor?3.4:2.6,12),{h:coreH(s.mw),color:s.core})))});
+  map.addLayer({id:"bwe-core",type:"fill-extrusion",source:"bwe-core",minzoom:10.5,
+    paint:{"fill-extrusion-color":["coalesce",["get","color"],"#dcecff"],"fill-extrusion-height":["coalesce",["get","h"],200],"fill-extrusion-base":0,
+      "fill-extrusion-opacity":["interpolate",["linear"],["zoom"],10.5,0.12,12,0.4,14,0.5]}});
+
+  /* ---- BYOC headroom column over DayOne (animated) ---- */
+  map.addSource("byoc-headroom",{type:"geojson",data:fc([])});
+  map.addLayer({id:"byoc-headroom",type:"fill-extrusion",source:"byoc-headroom",
+    paint:{"fill-extrusion-color":"#ffd479","fill-extrusion-base":["coalesce",["get","base"],0],
+      "fill-extrusion-height":["coalesce",["get","h"],0],"fill-extrusion-opacity":0.26,"fill-extrusion-vertical-gradient":true}});
+
+  /* ---- 3D energy-flow (hero glow arcs) — replaces the flat 2D flow dots; falls back to them on failure ---- */
+  try{ buildFlow3DData(); map.addLayer(flow3DLayer); flow3D=true; safeSet("vpp-flow","circle-opacity",0); }
+  catch(e){ flow3D=false; try{ map.removeLayer("vpp-3d-flow"); }catch(_){} window.__flowErr=(e&&e.message)||String(e); console.warn("3D flow unavailable — using 2D flow:", window.__flowErr); }
+
+  /* ---- NATIVE markers: dots + labels + cluster (fixes pile-up + parallax) ---- */
+  const siteFeats = SITES.map(s=>({type:"Feature",
+    properties:{id:s.id,short:s.short,mw:s.mw,role:s.role,grp:s.grp,color:s.accent,
+      lbl:s.short+"  "+s.mw+" MW", anchor:!!s.anchor, uc:s.role==="uc"},
+    geometry:{type:"Point",coordinates:[s.lng,s.lat]}}));
+  map.addSource("bwe-sites",{type:"geojson",data:fc(siteFeats),promoteId:"id"});
+  map.addSource("bwe-cluster",{type:"geojson",data:fc([{type:"Feature",
+    properties:{label:"JURONG PIER VPP", sub:CLUSTER_MEMBERS.length+" sites · "+VPP_TOTAL_MW.toFixed(1)+" MW"},
+    geometry:{type:"Point",coordinates:VPP_CENTER}}])});
+
+  // NB: a zoom interpolate must be top-level — bake the hover bump into each stop output (never wrap interpolate in arithmetic)
+  const hoverBump = ["case",["boolean",["feature-state","hover"],false],3,0];
+  const hoverR = ["interpolate",["linear"],["zoom"],
+    11,["+",["case",["get","anchor"],6,4.5],hoverBump],
+    16,["+",["case",["get","anchor"],12,9],hoverBump]];
+  // VPP-node dots — fade in as cluster splits (z11→11.6)
+  map.addLayer({id:"bwe-dot-vpp",type:"circle",source:"bwe-sites",filter:["==",["get","grp"],"vpp"],
+    paint:{"circle-radius":hoverR,"circle-color":["get","color"],"circle-stroke-color":"#eaf3ff","circle-stroke-width":2,
+      "circle-opacity":["interpolate",["linear"],["zoom"],11,0,11.6,1],
+      "circle-stroke-opacity":["interpolate",["linear"],["zoom"],11,0,11.6,1]}});
+  // standalone dots (Katoen/EXPO) — always visible
+  map.addLayer({id:"bwe-dot-solo",type:"circle",source:"bwe-sites",filter:["==",["get","grp"],"solo"],
+    paint:{"circle-radius":hoverR,"circle-color":["get","color"],"circle-stroke-color":["case",["get","uc"],"#ffd9b0","#eaf3ff"],"circle-stroke-width":2,
+      "circle-opacity":0.96,"circle-stroke-opacity":0.96}});
+  // labels
+  const labelLayout = {"text-field":["step",["zoom"],["concat",["get","mw"],""],12.6,["get","lbl"]],
+    "text-font":["Noto Sans Regular"],"text-size":["interpolate",["linear"],["zoom"],11,10,16,13],
+    "text-offset":[0,1.5],"text-anchor":"top","text-variable-anchor":["top","bottom","left","right"],
+    "text-radial-offset":1.1,"text-allow-overlap":false,"text-optional":true,"symbol-sort-key":["-",0,["coalesce",["get","mw"],0]]};
+  const labelPaint = {"text-color":["get","color"],"text-halo-color":"#04070d","text-halo-width":1.6};
+  map.addLayer({id:"bwe-label-vpp",type:"symbol",source:"bwe-sites",filter:["==",["get","grp"],"vpp"],
+    layout:labelLayout, paint:Object.assign({},labelPaint,{"text-opacity":["interpolate",["linear"],["zoom"],11.7,0,12.4,1]})});
+  // standalone labels: isolated points → show the name from overview zoom (no collision risk)
+  const soloLayout = Object.assign({},labelLayout,{"text-field":["get","lbl"]});
+  map.addLayer({id:"bwe-label-solo",type:"symbol",source:"bwe-sites",filter:["==",["get","grp"],"solo"],
+    layout:soloLayout, paint:Object.assign({},labelPaint,{"text-opacity":["interpolate",["linear"],["zoom"],9,0.82,11,0.95]})});
+  // cluster glyph (z<11.6)
+  map.addLayer({id:"bwe-cluster-ring",type:"circle",source:"bwe-cluster",
+    paint:{"circle-radius":["interpolate",["linear"],["zoom"],9,17,11,22],"circle-color":"rgba(19,133,240,.12)",
+      "circle-stroke-color":"#ffc24d","circle-stroke-width":2,
+      "circle-opacity":["interpolate",["linear"],["zoom"],11,1,11.6,0],
+      "circle-stroke-opacity":["interpolate",["linear"],["zoom"],11,0.9,11.6,0]}});
+  map.addLayer({id:"bwe-cluster-core",type:"circle",source:"bwe-cluster",
+    paint:{"circle-radius":7,"circle-color":"#1385f0","circle-stroke-color":"#eaf3ff","circle-stroke-width":2,
+      "circle-opacity":["interpolate",["linear"],["zoom"],11,1,11.6,0],
+      "circle-stroke-opacity":["interpolate",["linear"],["zoom"],11,1,11.6,0]}});
+  map.addLayer({id:"bwe-cluster-label",type:"symbol",source:"bwe-cluster",
+    layout:{"text-field":["concat",["get","label"],"\n",["get","sub"]],"text-font":["Noto Sans Regular"],
+      "text-size":11,"text-offset":[0,1.9],"text-anchor":"top","text-allow-overlap":true},
+    paint:{"text-color":"#bcd6f5","text-halo-color":"#04070d","text-halo-width":1.6,
+      "text-opacity":["interpolate",["linear"],["zoom"],11,1,11.6,0]}});
+
+  /* ---- BYOC world-labels (hand-driven) ---- */
+  map.addSource("byoc-labels",{type:"geojson",data:fc([])});
+  map.addLayer({id:"byoc-labels",type:"symbol",source:"byoc-labels",
+    layout:{"text-field":["get","t"],"text-font":["Noto Sans Regular"],"text-size":["coalesce",["get","sz"],12],
+      "text-anchor":["coalesce",["get","anc"],"center"],"text-offset":[0,0],"text-allow-overlap":true,"text-max-width":13},
+    paint:{"text-color":["coalesce",["get","color"],"#eaf3fb"],"text-halo-color":"#04070d","text-halo-width":1.8,
+      "text-opacity":["coalesce",["get","op"],1]}});
+
+  /* ---- dim scrim for BYOC: dims basemap+buildings, sits BELOW the VPP story + beacons ---- */
+  map.addSource("bwe-dim",{type:"geojson",data:fc([{type:"Feature",properties:{},
+    geometry:{type:"Polygon",coordinates:[[[-180,-85],[180,-85],[180,85],[-180,85],[-180,-85]]]}}])});
+  map.addLayer({id:"bwe-dim",type:"fill",source:"bwe-dim",paint:{"fill-color":"#050a12","fill-opacity":0}},"vpp-arcs");
+
+  /* ---- curated Singapore context labels (replace deleted basemap labels) ---- */
+  const CTX=[
+    {t:"JURONG",c:[103.722,1.334],sz:12.5},{t:"JURONG ISLAND",c:[103.695,1.262],sz:11},
+    {t:"TUAS",c:[103.636,1.321],sz:11},{t:"CHANGI",c:[103.978,1.350],sz:11},
+    {t:"CENTRAL SINGAPORE",c:[103.83,1.300],sz:11},{t:"WOODLANDS",c:[103.793,1.437],sz:10.5},
+    {t:"JOHOR, MALAYSIA",c:[103.76,1.485],sz:10,muted:true}
+  ];
+  map.addSource("bwe-ctx",{type:"geojson",data:fc(CTX.map(p=>({type:"Feature",
+    properties:{t:p.t,sz:p.sz,muted:!!p.muted},geometry:{type:"Point",coordinates:p.c}})))});
+  map.addLayer({id:"bwe-ctx",type:"symbol",source:"bwe-ctx",minzoom:8.5,
+    layout:{"text-field":["get","t"],"text-font":["Noto Sans Regular"],
+      "text-size":["interpolate",["linear"],["zoom"],9,["coalesce",["get","sz"],11],13,["+",["coalesce",["get","sz"],11],2]],
+      "text-letter-spacing":0.18,"text-transform":"uppercase","text-allow-overlap":false,"text-optional":true},
+    paint:{"text-color":["case",["get","muted"],"#54657a","#7f97ac"],"text-halo-color":"#06101c","text-halo-width":1.3,
+      "text-opacity":["interpolate",["linear"],["zoom"],13.5,0.9,15,0.25]}});
+
+  /* sky + light */
+  try{ map.setSky({"sky-color":"#0a1430","sky-horizon-blend":0.5,"horizon-color":"#ff7a3d","horizon-fog-blend":0.6,
+    "fog-color":"#ffb27a","fog-ground-blend":0.4,
+    "atmosphere-blend":["interpolate",["linear"],["zoom"],0,1,12,0.45,16,0.1]}); }catch(e){}
+  try{ map.setLight({anchor:"viewport",color:"#ffe9d6",intensity:0.45,position:[1.4,200,40]}); }catch(e){}
+}
+
+/* ============================================================
+   Site list (left rail), dossier, popups, portfolio table
+   ============================================================ */
+function sparkPath(seed,w,h){
+  let p="", n=14;
+  for(let i=0;i<n;i++){ const x=i/(n-1)*w;
+    const y=h-2-( (Math.sin(seed*1.7+i*0.9)*0.5+0.5)*0.6 + (Math.sin(seed*0.6+i*2.3)*0.5+0.5)*0.4 )*(h-4);
+    p+=(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1); }
+  return p;
+}
+function buildSiteList(){
+  const wrap=document.getElementById("site-list"); wrap.innerHTML="";
+  const groups=[
+    {key:"vpp",label:"Jurong Pier VPP",cls:"vpp",rows:[ANCHOR,...FEEDERS]},
+    {key:"solo",label:"Standalone",cls:"solo",rows:SITES.filter(s=>s.grp==="solo")}
+  ];
+  let bn=0;
+  groups.forEach(g=>{
+    const h=document.createElement("div"); h.className="grouphdr "+g.cls;
+    h.innerHTML=g.label+" <i></i>"; wrap.appendChild(h);
+    g.rows.forEach(s=>{
+      const i=idxOf(s.id), isAnchor=s.role==="anchor", uc=s.role==="uc";
+      const label=isAnchor?"A":String(++bn);
+      const rc=roleClass(s);
+      const d=document.createElement("div");
+      d.className="site"+(isAnchor?" anchor":"")+(uc?" uc":"")+(s.role==="standalone"?" solo":""); d.dataset.i=i;
+      d.innerHTML=
+        '<div class="idx">'+label+'</div>'+
+        '<div class="meta"><div class="nm">'+s.name+'</div><div class="ad">SG '+s.postal+' · '+s.area+'</div>'+
+          '<div class="role r-'+rc+'">'+(isAnchor?"↳ anchor · 2 MW + BYOC":roleLabel(s))+'</div>'+
+          '<svg class="spark" viewBox="0 0 120 14" preserveAspectRatio="none"><path d="'+sparkPath(i+1,120,14)+'" fill="none" stroke="'+s.accent+'" stroke-width="1.2" opacity=".55"/></svg>'+
+        '</div>'+
+        '<div class="mw"><b>'+fmtCap(s.mw)+'</b><span>MW</span></div>';
+      d.addEventListener("click",()=>flyToSite(i));
+      d.addEventListener("mouseenter",()=>setHover(s.id,true));
+      d.addEventListener("mouseleave",()=>setHover(s.id,false));
+      wrap.appendChild(d);
+    });
+  });
+}
+function setActiveSite(idx){
+  document.querySelectorAll("#site-list .site").forEach(el=>el.classList.toggle("active", Number(el.dataset.i)===idx));
+  if(idx>=0) fillDossier(SITES[idx]);
+}
+let _hoverId=null;
+function setHover(id,on){
+  try{ if(_hoverId) map.setFeatureState({source:"bwe-sites",id:_hoverId},{hover:false});
+    if(on){ map.setFeatureState({source:"bwe-sites",id:id},{hover:true}); _hoverId=id; } else _hoverId=null; }catch(e){}
+}
+function fillDossier(s){
+  const d=document.getElementById("dossier");
+  d.className="module panel "+roleClass(s);
+  const badge=document.getElementById("d-badge");
+  badge.className="dbadge "+roleClass(s);
+  badge.textContent = s.role==="anchor"?"ANCHOR · BYOC":s.role==="feeder"?"VPP FEEDER":s.role==="uc"?"UNDER CONSTRUCTION":"STANDALONE";
+  document.getElementById("d-name").textContent=s.name;
+  document.getElementById("d-mw").textContent=fmtCap(s.mw)+" MW";
+  document.getElementById("d-mwbar").style.width=(s.mw/2.0*100)+"%";
+  document.getElementById("d-status").textContent = s.status==="construction"?"Commissioning":"Operational";
+  document.getElementById("d-host").textContent=s.host;
+  document.getElementById("d-sub").textContent = s.grp==="vpp"?"Jurong Pier":"—";
+  document.getElementById("d-role").textContent=roleLabel(s);
+  const pn=document.getElementById("d-pool");
+  if(s.role==="feeder") pn.innerHTML="↳ contributes <b style='color:var(--teal)'>"+s.mw.toFixed(1)+" MW</b> of the 1.1 MW VPP pool";
+  else if(s.role==="anchor") pn.innerHTML="↳ taps <b style='color:var(--gold)'>1.1 MW</b> relief from 3 nearby BESS";
+  else pn.textContent="";
+}
+let popup=null;
+function openPopup(i){
+  const s=SITES[i]; if(popup) popup.remove();
+  let rows;
+  if(s.anchor){
+    rows='<div class="pr"><span>Address</span><b>21 Jalan Buroh · SG '+s.postal+'</b></div>'+
+      '<div class="pr"><span>On-site BESS</span><b>'+s.mw+' MW</b></div>'+
+      '<div class="pr"><span>Model</span><b>Bring-Your-Own-Capacity</b></div>'+
+      '<div class="pr"><span>VPP pool</span><b>'+VPP_POOL_MW.toFixed(1)+' MW · '+FEEDERS.length+' BESS</b></div>'+
+      '<div class="pr"><span>Substation</span><b>Jurong Pier</b></div>'+
+      '<div class="badge" style="color:#ffd479"><i style="background:#ffc24d;box-shadow:0 0 6px #ffc24d"></i> Anchor customer · DayOne</div>';
+  } else {
+    const uc=s.status==="construction";
+    rows='<div class="pr"><span>Postal</span><b>Singapore '+s.postal+'</b></div>'+
+      '<div class="pr"><span>Capacity</span><b>'+s.mw+' MW</b></div>'+
+      '<div class="pr"><span>Location</span><b>'+s.area+'</b></div>'+
+      '<div class="pr"><span>Host site</span><b>'+s.host+'</b></div>'+
+      '<div class="pr"><span>Network</span><b>'+roleLabel(s)+'</b></div>'+
+      (uc?'<div class="badge" style="color:#ff9a4d"><i style="background:#ff8a3d;box-shadow:0 0 6px #ff8a3d"></i> Under construction · Blue Whale</div>'
+        :'<div class="badge"><i></i> Operational · Blue Whale Energy</div>');
+  }
+  popup=new maplibregl.Popup({offset:18,closeButton:true,closeOnClick:true})
+    .setLngLat([s.lng,s.lat]).setHTML('<div class="pt">'+s.name+'</div>'+rows).addTo(map);
+}
+function buildPortfolio(){
+  const tb=document.querySelector("#pf-table tbody"), bars=document.getElementById("pf-bars");
+  const renderTable=(rows)=>{
+    tb.innerHTML="";
+    rows.forEach(s=>{
+      const tr=document.createElement("tr"); tr.dataset.i=idxOf(s.id);
+      const rc=roleClass(s);
+      tr.innerHTML='<td>'+s.name+'</td><td style="color:var(--muted)">'+s.area+'</td>'+
+        '<td class="mw" style="color:'+(s.role==="anchor"?"var(--gold)":s.role==="uc"?"var(--amber)":s.role==="standalone"?"#7fb8ff":"var(--teal)")+'">'+fmtCap(s.mw)+'</td>'+
+        '<td><span class="dot-s '+(s.status==="construction"?"uc":"op")+'"></span>'+(s.status==="construction"?"Commissioning":"Operational")+'</td>'+
+        '<td><span class="roletag '+rc+'">'+(s.role==="anchor"?"ANCHOR":s.role==="feeder"?"VPP FEEDER":s.role==="uc"?"UC · STANDALONE":"STANDALONE")+'</span></td>'+
+        '<td style="color:var(--muted)">'+(s.grp==="vpp"?"Jurong Pier":"—")+'</td>';
+      tr.addEventListener("click",()=>{ setMode("live"); flyToSite(idxOf(s.id)); });
+      tb.appendChild(tr);
+    });
+  };
+  renderTable(SITES);
+  // bar chart
+  bars.innerHTML='<div class="eyebrow" style="margin-bottom:6px">Capacity by site (MW)</div>';
+  const maxmw=2.0;
+  [ANCHOR,...FEEDERS,...SITES.filter(s=>s.grp==="solo")].forEach(s=>{
+    const col=s.role==="anchor"?"linear-gradient(90deg,#e0a52e,var(--gold))":s.role==="uc"?"repeating-linear-gradient(45deg,#ff8a3d,#ff8a3d 5px,#c25 5px,#c25 9px)":s.role==="standalone"?"linear-gradient(90deg,#3f86d8,#7fb8ff)":"linear-gradient(90deg,#0c66cf,var(--teal))";
+    const r=document.createElement("div"); r.className="barrow";
+    r.innerHTML='<span class="nm">'+s.short+'</span><span class="bar"><i style="width:'+(s.mw/maxmw*100)+'%;background:'+col+'"></i></span><span class="barval">'+fmtCap(s.mw)+'</span>';
+    bars.appendChild(r);
+  });
+  // sorting
+  let sortKey=null,sortDir=1;
+  document.querySelectorAll("#pf-table th").forEach(th=>{
+    th.addEventListener("click",()=>{
+      const k=th.dataset.sort; if(sortKey===k) sortDir*=-1; else {sortKey=k;sortDir=1;}
+      const val=s=> k==="mw"?s.mw : k==="status"?s.status : k==="role"?s.role : k==="sub"?(s.grp==="vpp"?"Jurong Pier":"~") : s[k]||s.name;
+      const rows=[...SITES].sort((a,b)=>{ const va=val(a),vb=val(b); return (va>vb?1:va<vb?-1:0)*sortDir; });
+      renderTable(rows);
+    });
+  });
+}
+
+/* ============================================================
+   Mode state machine
+   ============================================================ */
+let mode="live", transitioning=false;
+let stepIdx=0, playing=false, orbitRAF=null, holdTimer=null, moveHandler=null, freeRoam=false;
+let byocStage=0, byocTimer=null, byocOrbitRAF=null, byocStageRAF=null, byocArriveTimer=null, byocOnArrive=null;
+
+function clearTimers(){
+  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+  if(orbitRAF){cancelAnimationFrame(orbitRAF);orbitRAF=null;}
+  if(moveHandler){map.off("moveend",moveHandler);moveHandler=null;}
+}
+function clearByoc(){
+  if(byocTimer){clearTimeout(byocTimer);byocTimer=null;}
+  if(byocOrbitRAF){cancelAnimationFrame(byocOrbitRAF);byocOrbitRAF=null;}
+  if(byocStageRAF){cancelAnimationFrame(byocStageRAF);byocStageRAF=null;}
+  if(byocArriveTimer){clearTimeout(byocArriveTimer);byocArriveTimer=null;}
+  if(byocOnArrive && map){map.off("moveend",byocOnArrive);byocOnArrive=null;}
+}
+function setLetterbox(on){
+  document.getElementById("lb-top").style.height = on?"46px":"0";
+  document.getElementById("lb-bot").style.height = on?"46px":"0";
+}
+function setMapInteractive(on){
+  if(!map) return;
+  ["dragPan","scrollZoom","boxZoom","dragRotate","keyboard","doubleClickZoom","touchZoomRotate","touchPitch"].forEach(k=>{
+    try{ if(map[k]) on ? map[k].enable() : map[k].disable(); }catch(e){} });
+}
+function resetByocVisuals(){
+  try{ map.getSource("byoc-headroom").setData(fc([])); }catch(e){}
+  try{ map.getSource("byoc-labels").setData(fc([])); }catch(e){}
+  try{ map.getSource("bwe-congestion").setData(fc([])); }catch(e){}
+  safeSet("bwe-dim","fill-opacity",0);
+  // restore standalone color (un-desaturate)
+  safeSet("bwe-dot-solo","circle-opacity",0.96); safeSet("bwe-dot-solo","circle-stroke-opacity",0.96);
+  safeSet("vpp-arcs","line-color","#7fb8ff");
+  safeSet("vpp-arcs","line-opacity",0.32);
+  safeSet("bwe-ctx","text-opacity",["interpolate",["linear"],["zoom"],13.5,0.9,15,0.25]);
+}
+
+function setMode(m){
+  if(transitioning && m===mode) return;
+  mode=m; transitioning=true;
+  document.querySelectorAll(".mode-tab").forEach(t=>t.classList.toggle("active",t.dataset.mode===m));
+  clearTimers(); clearByoc();
+  if(popup){popup.remove();popup=null;}
+  document.body.classList.remove("cinema"); document.getElementById("btn-cinema").classList.remove("active");
+  exitFreeRoamSilent();
+
+  // panels
+  const show=(id,on)=>{ const el=document.getElementById(id); if(el) el.classList.toggle("show",on); };
+  show("byoc-side", m==="byoc"); show("byoc-seq", m==="byoc"); show("portfolio", m==="portfolio");
+  document.getElementById("leftrail").classList.toggle("hidden", m==="byoc");
+  const capEl=document.getElementById("caption");
+  capEl.style.opacity = m==="live" ? "1":"0";
+  capEl.style.visibility = m==="live" ? "visible":"hidden";
+  document.getElementById("controls").style.display = m==="live" ? "flex":"none";
+  document.body.classList.toggle("film", m==="live");
+  setMapInteractive(m!=="byoc");   // lock the camera in BYOC so gestures don't fight the idle orbit
+
+  if(m==="live"){
+    setLetterbox(true); resetByocVisuals();
+    safeSet("bwe-ctx","text-opacity",["interpolate",["linear"],["zoom"],13.5,0.9,15,0.25]);
+    playing=true; updatePlayBtn(); runStep(stepIdx); transitioning=false;
+  } else if(m==="byoc"){
+    playing=false; updatePlayBtn(); setLetterbox(false);
+    enterByoc();
+  } else { // portfolio
+    playing=false; updatePlayBtn(); setLetterbox(false); resetByocVisuals();
+    setActiveSite(-1);
+    map.flyTo({center:[103.84,1.31],zoom:9.9,pitch:26,bearing:0,duration:2400,essential:true});
+    transitioning=false;
+  }
+}
+
+/* ============================================================
+   LIVE tour engine
+   ============================================================ */
+const OVERVIEW={center:[103.84,1.345],zoom:9.7,pitch:0,bearing:0};
+const CLUSTER ={center:VPP_CENTER,zoom:12.7,pitch:56,bearing:-20};
+const ISLAND  ={center:[103.83,1.305],zoom:10.4,pitch:36,bearing:-8};
+const DI=idxOf("dayone");
+
+const STEPS=[
+  { key:"boot", ...OVERVIEW, fly:1, hold:3000, light:0.42,
+    kick:"GRIDSCOPE · ONLINE", cap:{t:"Blue Whale Energy", s:"Singapore C&amp;I battery storage &mdash; <b>9 sites · 7.2 MW</b> under management"} },
+  { key:"sweep", center:[103.80,1.340], zoom:11.3, pitch:42, bearing:-16, fly:5200, hold:1600, light:0.46,
+    kick:"WEST SINGAPORE", cap:{t:"Heading west", s:"Approaching the <b>Jurong Pier</b> VPP network · 4 coordinated assets"} },
+  { key:"network", ...CLUSTER, fly:4600, hold:3200, light:0.5,
+    kick:"JURONG PIER · VPP", cap:{t:"A distributed VPP", s:"1 anchor + 3 BESS · <b>3.1 MW</b> on the Jurong Pier substation"} },
+  { key:"anchor", center:[ANCHOR.lng,ANCHOR.lat], zoom:16.2, pitch:66, bearing:-28, fly:4600, hold:3000, light:0.5,
+    orbit:{deg:300,dur:9000}, site:DI,
+    kick:"DAYONE · ANCHOR", cap:{t:"DayOne Data Centres · Anchor", s:"<b>2 MW</b> on-site BESS · Bring-Your-Own-Capacity · 21 Jalan Buroh"} },
+  { key:"byoc", center:[VPP_CENTER[0]+0.002,VPP_CENTER[1]-0.004], zoom:12.9, pitch:58, bearing:-20, fly:4200, hold:4200, light:0.55, climax:true,
+    kick:"BRING-YOUR-OWN-CAPACITY", cap:{t:"Bring-Your-Own-Capacity", s:"DayOne taps <b>1.1 MW</b> from 3 nearby BESS &mdash; congestion relief unlocks grid capacity"} },
+  { key:"f0", center:[FEEDERS[0].lng,FEEDERS[0].lat], zoom:16.7, pitch:67, bearing:-35, fly:4400, hold:2400, light:0.5,
+    orbit:{deg:300,dur:8000}, site:idxOf(FEEDERS[0].id),
+    kick:"VPP FEEDER · 1 OF 3", cap:{t:FEEDERS[0].name, s:FEEDERS[0].mw+" MW · "+FEEDERS[0].area+" · <b>feeds DayOne VPP</b>"} },
+  { key:"f1", center:[FEEDERS[1].lng,FEEDERS[1].lat], zoom:16.7, pitch:67, bearing:25, fly:4400, hold:2400, light:0.5,
+    orbit:{deg:320,dur:8000}, site:idxOf(FEEDERS[1].id),
+    kick:"VPP FEEDER · 2 OF 3", cap:{t:FEEDERS[1].name, s:FEEDERS[1].mw+" MW · "+FEEDERS[1].area+" · <b>feeds DayOne VPP</b>"} },
+  { key:"f2", center:[FEEDERS[2].lng,FEEDERS[2].lat], zoom:16.7, pitch:67, bearing:-15, fly:4200, hold:2400, light:0.5,
+    orbit:{deg:320,dur:8000}, site:idxOf(FEEDERS[2].id),
+    kick:"VPP FEEDER · 3 OF 3", cap:{t:FEEDERS[2].name, s:FEEDERS[2].mw+" MW · "+FEEDERS[2].area+" · <b>feeds DayOne VPP</b>"} },
+  { key:"katoen", center:[byId("katoen").lng,byId("katoen").lat], zoom:16.2, pitch:65, bearing:20, fly:5400, hold:2200, light:0.48,
+    orbit:{deg:300,dur:8500}, site:idxOf("katoen"),
+    kick:"STANDALONE", cap:{t:"Katoen Natie (Singapore)", s:"1.3 MW · Jurong Island · <b>standalone</b> &mdash; not in the DayOne relief network"} },
+  { key:"onenorth", center:[byId("onenorth").lng,byId("onenorth").lat], zoom:16.6, pitch:64, bearing:-18, fly:4000, hold:2000, light:0.48,
+    orbit:{deg:200,dur:5500}, site:idxOf("onenorth"),
+    kick:"STANDALONE · one-north", cap:{t:"71 Ayer Rajah Crescent", s:"<b>10 kW</b> · JTC LaunchPad, one-north · <b>standalone</b> &mdash; Blue Whale&rsquo;s smallest site"} },
+  { key:"schneider", center:[byId("schneider").lng,byId("schneider").lat], zoom:16.2, pitch:64, bearing:-20, fly:4400, hold:2000, light:0.48,
+    orbit:{deg:200,dur:5500}, site:idxOf("schneider"),
+    kick:"STANDALONE · Kallang", cap:{t:"Schneider Electric HQ", s:"0.3 MW · Kallang · <b>standalone</b> &mdash; behind-the-meter at Schneider&rsquo;s regional HQ"} },
+  { key:"ikea", center:[byId("ikea").lng,byId("ikea").lat], zoom:16.2, pitch:64, bearing:18, fly:4000, hold:2000, light:0.48,
+    orbit:{deg:200,dur:5500}, site:idxOf("ikea"),
+    kick:"STANDALONE · Tampines", cap:{t:"IKEA Tampines", s:"0.5 MW · Tampines North · <b>standalone</b> &mdash; behind-the-meter peak-shaving"} },
+  { key:"expo", center:[byId("expo").lng,byId("expo").lat], zoom:16.0, pitch:64, bearing:-22, fly:6000, hold:2400, light:0.48,
+    orbit:{deg:300,dur:7000}, site:idxOf("expo"),
+    kick:"UNDER CONSTRUCTION", cap:{t:"Singapore EXPO", s:"2 MW · Changi East · <b>under construction</b> · standalone"} },
+  { key:"outro", ...ISLAND, fly:5200, hold:4400, light:0.46,
+    kick:"PORTFOLIO", cap:{t:"7.2 MW Fleet · 9 Sites", s:"Jurong Pier VPP + standalone BESS &mdash; <b>across Singapore</b>"} }
+];
+const LOOP_TO=2;
+
+const capKick=document.getElementById("cap-kick");
+const capTitle=document.getElementById("cap-title");
+const capSub=document.getElementById("cap-sub");
+const progress=document.getElementById("progress");
+STEPS.forEach((st,i)=>{ const p=document.createElement("div"); p.className="p"; p.title=st.key;
+  p.addEventListener("click",()=>{ if(mode!=="live") setMode("live"); playing=true; updatePlayBtn(); runStep(i); }); progress.appendChild(p); });
+const progEls=[...progress.children];
+
+function paintCaption(st){
+  capKick.textContent=st.kick||""; capTitle.innerHTML=st.cap.t; capSub.innerHTML=st.cap.s;
+  progEls.forEach((p,i)=>p.classList.toggle("on", i===stepIdx));
+}
+function runStep(i){
+  clearTimers(); lastInteract=performance.now();
+  stepIdx=(i%STEPS.length+STEPS.length)%STEPS.length;
+  const st=STEPS[stepIdx];
+  paintCaption(st);
+  setActiveSite(st.site===undefined?-1:st.site);
+  document.getElementById("leftrail").classList.toggle("hidden", !!st.orbit); // clear view during hero orbits
+  if(popup){popup.remove();popup=null;}
+  if(st.light!=null){ try{ map.setLight({anchor:"viewport",color:"#ffe9d6",intensity:st.light,position:[1.4,200,40]}); }catch(e){} }
+  climaxActive=false; flowBoost=0;
+  // clear any lingering climax column/label from a previous beat (the headroom column must not persist)
+  try{ map.getSource("byoc-headroom").setData(fc([])); map.getSource("byoc-labels").setData(fc([])); }catch(e){}
+  map.flyTo({center:st.center,zoom:st.zoom,pitch:st.pitch,bearing:st.bearing,duration:st.fly||4000,curve:1.42,essential:true});
+  moveHandler=()=>{ if(orbitRAF)return; map.off("moveend",moveHandler); moveHandler=null; afterArrive(st); };
+  map.on("moveend",moveHandler);
+}
+function afterArrive(st){
+  if(!playing||mode!=="live") return;
+  if(st.climax) fireClimax();
+  if(st.orbit) startOrbit(st.orbit, ()=>holdThenNext(st)); else holdThenNext(st);
+}
+function startOrbit(orbit,done){
+  if(REDUCE){ done(); return; }                 // reduced motion: no continuous orbit
+  const t0=performance.now(), b0=map.getBearing(), total=orbit.deg||320, dur=orbit.dur||9000;
+  (function frame(now){
+    if(!playing||mode!=="live"){orbitRAF=null;return;}
+    const t=Math.min((now-t0)/dur,1);
+    map.setBearing(b0+total*easeInOut(t));
+    if(t<1) orbitRAF=requestAnimationFrame(frame); else {orbitRAF=null;done();}
+  })(performance.now());
+}
+function holdThenNext(st){
+  if(!playing||mode!=="live") return;
+  if(REDUCE) return;                            // reduced motion: hold on this beat, no auto-advance
+  holdTimer=setTimeout(()=>{ if(!playing||mode!=="live")return;
+    const next=stepIdx+1>=STEPS.length?LOOP_TO:stepIdx+1; runStep(next); }, st.hold||2500);
+}
+
+/* ---- LIVE climax: arc-pour + headroom column ---- */
+let climaxActive=false, climaxT0=0;
+function fireClimax(){
+  climaxActive=true; flowBoost=1; climaxT0=performance.now(); lastInteract=climaxT0;
+  // transient headroom column over DayOne
+  const t0=performance.now(), dur=1000, baseH=beamH(ANCHOR.mw);
+  (function grow(now){
+    if(!climaxActive||mode!=="live"){ return; }
+    const t=clamp((now-t0)/dur,0,1), h=baseH + easeInOut(t)*330;
+    try{ map.getSource("byoc-headroom").setData(fc([withProps(circle(ANCHOR.lng,ANCHOR.lat,26,20),{base:baseH,h})])); }catch(e){}
+    if(t<1) requestAnimationFrame(grow);
+  })(t0);
+  // place a transient world-label at the column top
+  try{ map.getSource("byoc-labels").setData(fc([{type:"Feature",
+    properties:{t:"GRID HEADROOM UNLOCKED",color:"#ffe0a0",sz:13,anc:"bottom",op:0.95},
+    geometry:{type:"Point",coordinates:[ANCHOR.lng,ANCHOR.lat]}}])); }catch(e){}
+  setTimeout(()=>{ if(mode==="live"){ try{map.getSource("byoc-labels").setData(fc([]));}catch(e){} } }, 3600);
+}
+
+/* ============================================================
+   BYOC mode — dim scene, locked hero, 4-stage sequencer
+   ============================================================ */
+const BYOC_CAM={center:[VPP_CENTER[0]+0.001,VPP_CENTER[1]-0.004],zoom:12.9,pitch:58,bearing:-20};
+function enterByoc(){
+  toast("<b>Same network</b> — real geography");
+  setActiveSite(-1);
+  // fade standalone sites back via opacity to focus the relief network — they keep their live colour, just dimmed
+  safeSet("bwe-dot-solo","circle-opacity",0.4); safeSet("bwe-dot-solo","circle-stroke-opacity",0.4);
+  map.flyTo({center:BYOC_CAM.center,zoom:BYOC_CAM.zoom,pitch:BYOC_CAM.pitch,bearing:BYOC_CAM.bearing,duration:2600,curve:1.4,essential:true});
+  byocOnArrive=()=>{ if(byocOnArrive){ map.off("moveend",byocOnArrive); byocOnArrive=null; }
+    if(byocArriveTimer){ clearTimeout(byocArriveTimer); byocArriveTimer=null; }
+    if(mode!=="byoc") return;
+    transitioning=false;
+    // dim scrim up; push curated context labels back
+    safeSet("bwe-dim","fill-opacity",0.66);
+    safeSet("bwe-ctx","text-opacity",0.12);
+    startByocOrbit();
+    byocStage=-1; advanceStage();
+  };
+  map.on("moveend",byocOnArrive);
+  byocArriveTimer=setTimeout(()=>{ if(mode==="byoc"&&transitioning&&byocOnArrive){ byocOnArrive(); } }, 3000);
+}
+function startByocOrbit(){
+  if(REDUCE){ try{ map.setBearing(BYOC_CAM.bearing); }catch(e){} byocOrbitRAF=null; return; }
+  const t0=performance.now(), b0=BYOC_CAM.bearing; let last=0, lastB=null;
+  (function frame(now){
+    if(mode!=="byoc"){byocOrbitRAF=null;return;}
+    if(now-last>=33){ last=now;                       // ~30fps cap
+      const b=b0 + Math.sin((now-t0)/24000*2*Math.PI)*6;
+      if(lastB===null || Math.abs(b-lastB)>0.04){ map.setBearing(b); lastB=b; }
+    }
+    byocOrbitRAF=requestAnimationFrame(frame);
+  })(t0);
+}
+const BYOC_STAGE_DUR=[4200,4200,5200,5200];
+function setStageUI(){
+  document.querySelectorAll("#byoc-seq .stage").forEach((el,i)=>{
+    el.classList.toggle("active", i===byocStage);
+    const bar=el.querySelector("i"); if(bar) bar.style.width = i<byocStage?"100%":"0%";
+  });
+}
+function gotoStage(n){
+  clearByoc(); startByocOrbit(); lastInteract=performance.now();
+  byocStage=((n%4)+4)%4; setStageUI(); renderStage(byocStage);
+  // progress bar fill + auto-advance
+  const dur=BYOC_STAGE_DUR[byocStage], t0=performance.now(), bar=document.querySelectorAll("#byoc-seq .stage")[byocStage].querySelector("i");
+  (function tick(now){
+    if(mode!=="byoc")return;
+    const t=clamp((now-t0)/dur,0,1); if(bar) bar.style.width=(t*100)+"%";
+    if(t<1) byocStageRAF=requestAnimationFrame(tick);
+  })(t0);
+  byocTimer=setTimeout(()=>{ if(mode==="byoc") gotoStage(byocStage+1); }, dur);
+}
+function advanceStage(){ gotoStage(byocStage+1); }
+
+function worldLabel(coord,t,color,sz,anc,op){ return {type:"Feature",
+  properties:{t,color:color||"#eaf3fb",sz:sz||12,anc:anc||"center",op:op==null?1:op},
+  geometry:{type:"Point",coordinates:coord}}; }
+
+function renderStage(n){
+  const labels=[]; let congestion=[]; let headroom=fc([]);
+  const sub=SUBSTATION;
+  // grid-capacity instrument elements
+  const gcDemand=document.getElementById("gc-demand"), gcOver=document.getElementById("gc-over"),
+        gcHead=document.getElementById("gc-head"), gcState=document.getElementById("gc-state");
+  if(n===0){ // THE DEMAND
+    labels.push(worldLabel([ANCHOR.lng,ANCHOR.lat],"DayOne\nneeds more grid import","#ffe0a0",13,"top",0.96));
+    labels.push(worldLabel(sub,"JURONG PIER SUBSTATION","#9fb6cc",11,"bottom",0.9));
+    congestion=[withProps(circle(sub[0],sub[1],260,40),{color:"#ff5a4d",op:0.9})];
+    gcDemand.style.height="64%"; gcOver.style.height="18%"; gcHead.style.height="0%";
+    gcState.className="statelabel blocked"; gcState.textContent="BLOCKED · network cannot support the load";
+    flowBoost=0;
+  } else if(n===1){ // THE FLEET
+    FEEDERS.forEach(f=>labels.push(worldLabel([f.lng,f.lat],f.short+"\n"+f.mw+" MW","#cfe2ff",12,"top",0.95)));
+    labels.push(worldLabel([ANCHOR.lng,ANCHOR.lat],"DayOne","#ffe0a0",12,"top",0.9));
+    congestion=[withProps(circle(sub[0],sub[1],260,40),{color:"#ff5a4d",op:0.7})];
+    gcDemand.style.height="64%"; gcOver.style.height="18%"; gcHead.style.height="0%";
+    gcState.className="statelabel blocked"; gcState.textContent="3 nearby BESS · 1.1 MW available";
+    flowBoost=0;
+  } else if(n===2){ // THE POUR
+    labels.push(worldLabel(sub,"VPP relief\n→ 1.1 MW","#ffd479",12,"bottom",0.96));
+    congestion=[withProps(circle(sub[0],sub[1],260,40),{color:"#3a9bf5",op:0.8})];
+    // demand stays at the limit; relief absorbs the over-limit overshoot (over → 0)
+    gcDemand.style.height="64%"; gcOver.style.height="0%"; gcHead.style.height="0%";
+    gcState.className="statelabel ok"; gcState.textContent="RELIEVING · congestion clearing…";
+    flowBoost=1;   // ramp flow
+  } else { // THE UNLOCK
+    const baseH=beamH(ANCHOR.mw);
+    headroom=fc([withProps(circle(ANCHOR.lng,ANCHOR.lat,28,22),{base:baseH,h:baseH+340})]);
+    labels.push(worldLabel([ANCHOR.lng,ANCHOR.lat],"GRID HEADROOM\nUNLOCKED +1.1 MW","#ffe0a0",13,"bottom",0.97));
+    congestion=[withProps(circle(sub[0],sub[1],260,40),{color:"#3a9bf5",op:0.5})];
+    // demand constant; new teal headroom opens ABOVE the network limit — DayOne imports MORE
+    gcDemand.style.height="64%"; gcOver.style.height="0%"; gcHead.style.height="22%";
+    gcState.className="statelabel ok"; gcState.textContent="HEADROOM UNLOCKED +1.1 MW";
+    flowBoost=1;
+  }
+  try{ map.getSource("byoc-labels").setData(fc(labels)); }catch(e){}
+  try{ map.getSource("bwe-congestion").setData(fc(congestion)); }catch(e){}
+  try{ map.getSource("byoc-headroom").setData(headroom); }catch(e){}
+  // recolor arcs gold during/after the pour
+  safeSet("vpp-arcs","line-color", n>=2 ? "#ffd479" : "#7fb8ff");
+  safeSet("vpp-arcs","line-opacity", n>=1 ? 0.5 : 0.32);
+}
+document.querySelectorAll("#byoc-seq .stage").forEach(el=>el.addEventListener("click",()=>gotoStage(Number(el.dataset.stage))));
+
+/* ============================================================
+   controls
+   ============================================================ */
+const playBtn=document.getElementById("btn-play");
+const PLAY_ICON='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+const PAUSE_ICON='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+function updatePlayBtn(){ playBtn.innerHTML = playing?PAUSE_ICON:PLAY_ICON; }
+function play(){ if(mode!=="live"){ setMode("live"); return; } if(playing)return; playing=true; exitFreeRoam(); updatePlayBtn(); runStep(stepIdx); }
+function pause(){ playing=false; clearTimers(); updatePlayBtn(); }
+function togglePlay(){ if(mode!=="live"){ setMode("live"); return;} playing?pause():play(); }
+function nextStep(){ if(mode!=="live"){setMode("live");return;} playing=true; exitFreeRoam(); updatePlayBtn(); runStep(stepIdx+1); }
+function prevStep(){ if(mode!=="live"){setMode("live");return;} playing=true; exitFreeRoam(); updatePlayBtn(); runStep(stepIdx-1); }
+function restart(){ setMode("live"); playing=true; exitFreeRoam(); updatePlayBtn(); runStep(0); }
+
+function flyToSite(i){
+  if(mode!=="live"){ setMode("live"); }
+  pause(); exitFreeRoam();
+  const si=STEPS.findIndex(s=>s.site===i);
+  if(si>=0) runStep(si);
+  else map.flyTo({center:[SITES[i].lng,SITES[i].lat],zoom:16.4,pitch:66,duration:3200,essential:true});
+  setActiveSite(i); openPopup(i);
+}
+
+const roamBtn=document.getElementById("btn-roam"), ctlLabel=document.getElementById("ctl-label"), capWrap=document.getElementById("caption");
+function enterFreeRoam(){ freeRoam=true; pause(); roamBtn.classList.add("active"); capWrap.style.opacity="0"; ctlLabel.textContent="Free camera"; setActiveSite(-1);
+  document.getElementById("leftrail").classList.remove("hidden");
+  toast("<b>Free camera</b> — drag to pan · scroll to zoom · right-drag to tilt"); }
+function exitFreeRoam(){ if(!freeRoam)return; freeRoam=false; roamBtn.classList.remove("active"); capWrap.style.opacity="1"; ctlLabel.textContent="Auto-tour"; }
+function exitFreeRoamSilent(){ freeRoam=false; roamBtn.classList.remove("active"); }
+function toggleRoam(){ freeRoam ? (exitFreeRoam(),play()) : enterFreeRoam(); }
+function cinemaExitOnce(e){ e.preventDefault(); e.stopPropagation(); toggleCinema(); }
+function toggleCinema(){
+  const on=document.body.classList.toggle("cinema");
+  document.getElementById("btn-cinema").classList.toggle("active",on);
+  if(on){ document.addEventListener("pointerdown",cinemaExitOnce,true); toast("Cinema mode — tap anywhere or press <b>Esc</b> to exit"); }
+  else { document.removeEventListener("pointerdown",cinemaExitOnce,true); }
+}
+
+document.getElementById("btn-play").addEventListener("click",togglePlay);
+document.getElementById("btn-next").addEventListener("click",nextStep);
+document.getElementById("btn-prev").addEventListener("click",prevStep);
+document.getElementById("btn-restart").addEventListener("click",restart);
+roamBtn.addEventListener("click",toggleRoam);
+document.getElementById("btn-cinema").addEventListener("click",toggleCinema);
+document.querySelectorAll(".mode-tab").forEach(t=>t.addEventListener("click",()=>setMode(t.dataset.mode)));
+document.getElementById("mini-schem").addEventListener("click",()=>setMode("byoc"));
+
+// pause auto-tour on manual map interaction (LIVE only)
+let toastTimer=null;
+function toast(html){ const el=document.getElementById("toast"); el.innerHTML=html; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("show"),3000); }
+// marker interaction
+function onSiteClick(e){
+  const f=e.features&&e.features[0]; if(!f)return;
+  const id=f.properties.id; const i=idxOf(id); if(i>=0) flyToSite(i);
+}
+if(map){
+  ["dragstart","rotatestart","pitchstart","boxzoomstart"].forEach(ev=>{
+    map.on(ev,e=>{ if(e&&e.originalEvent&&playing&&mode==="live"){ pause(); toast("Tour paused — press <b>▶</b> to resume"); } });
+  });
+  map.on("wheel",()=>{ if(playing&&mode==="live"){ pause(); toast("Tour paused — press <b>▶</b> to resume"); } });
+  ["mousedown","touchstart","dragstart","rotatestart","pitchstart","wheel"].forEach(ev=>map.on(ev,()=>{ lastInteract=performance.now(); }));  // keep 3D flow awake on interaction
+  ["bwe-dot-vpp","bwe-dot-solo"].forEach(L=>{
+    map.on("click",L,onSiteClick);
+    map.on("mouseenter",L,e=>{ map.getCanvas().style.cursor="pointer"; const f=e.features&&e.features[0]; if(f) setHover(f.properties.id,true); });
+    map.on("mouseleave",L,()=>{ map.getCanvas().style.cursor=""; if(_hoverId) setHover(_hoverId,false); });
+  });
+  ["bwe-cluster-core","bwe-cluster-ring"].forEach(L=>{
+    map.on("click",L,()=>{ if(mode!=="live"){setMode("live");} playing=true; updatePlayBtn(); runStep(2); });
+    map.on("mouseenter",L,()=>map.getCanvas().style.cursor="pointer");
+    map.on("mouseleave",L,()=>map.getCanvas().style.cursor="");
+  });
+}
+
+/* ============================================================
+   Animation loops
+   ============================================================ */
+let _lastPulse=0, flowBoost=0, flowEase=0;
+function pulseLoop(now){
+  if(document.hidden || mode==="portfolio" || REDUCE){ requestAnimationFrame(pulseLoop); return; }  // skip work, keep loop alive
+  if(now-_lastPulse>=33 && (now-lastInteract)<FLOW_IDLE_MS){   // also quiesce the breathing rings when the user is idle
+    _lastPulse=now;
+    const z=map.getZoom();
+    // pulse rings
+    const phase=(now%2600)/2600, r=15+phase*120, op=0.5*(1-phase);
+    const ps=map.getSource("bwe-pulse");
+    if(ps && z>10.5){ ps.setData(fc(SITES.map(s=>withProps(circle(s.lng,s.lat,r,40),{color:s.accent})))); safeSet("bwe-pulse","line-opacity",op); }
+    // VPP flow dots
+    const fsrc=!flow3D && map.getSource("vpp-flow");
+    if(fsrc && z>10){
+      flowEase += ((flowBoost?1:0)-flowEase)*0.08;
+      const ND=Math.round(3+flowEase*6), period=4000-flowEase*2700, base=(now/period)%1, dots=[];
+      const col = (mode==="byoc"&&byocStage>=2) ? "#ffd479" : "#ffd479";
+      ARCS.forEach(a=>{ const last=a.pts.length-1;
+        for(let k=0;k<ND;k++){ const t=(base+k/ND)%1, idx=Math.min(last,Math.floor(t*last)), fade=Math.sin(Math.PI*t);
+          dots.push({type:"Feature",properties:{op:0.3+0.6*fade,c:col},geometry:{type:"Point",coordinates:a.pts[idx]}}); } });
+      fsrc.setData(fc(dots));
+    }
+  }
+  requestAnimationFrame(pulseLoop);
+}
+
+/* telemetry (~8fps) */
+let dispatchLines=[];
+const DISPATCH_POOL=[
+  ["Chin Bee","+0.50 MW relief dispatched"],["DayOne","import headroom +1.1 MW"],
+  ["Third Chin Bee","+0.50 MW relief dispatched"],["Neythal","+0.10 MW relief dispatched"],
+  ["Jurong Pier","substation load nominal"],["Katoen Natie","peak-shaving active"],
+  ["EXPO","commissioning checkpoint passed"],["BLK71 · one-north","peak-shaving active"],
+  ["IKEA Tampines","peak-shaving active"],["Schneider Electric","peak-shaving active"],
+  ["Fleet","SoC balanced across 9 assets"]
+];
+function sgtClock(){ const d=new Date(Date.now()+ (8*60 - (-(new Date()).getTimezoneOffset()))*60000 );
+  return d.toUTCString().slice(17,25); }
+function pad(n){return String(n).padStart(2,"0");}
+function nowSGT(){ const d=new Date(); const u=d.getTime()+d.getTimezoneOffset()*60000; const sg=new Date(u+8*3600000);
+  return pad(sg.getHours())+":"+pad(sg.getMinutes())+":"+pad(sg.getSeconds()); }
+function telemetryTick(){
+  if(document.hidden) return;
+  document.getElementById("clock").textContent=nowSGT()+" SGT";
+  // fleet gauge
+  const t=Date.now()/1000;
+  const mwNow = clamp(2.6 + Math.sin(t*0.25)*1.4 + Math.sin(t*0.07)*0.8, 0.4, 6.0);
+  const frac=mwNow/FLEET_MW;
+  document.getElementById("gauge-arc").setAttribute("stroke-dashoffset", (119*(1-frac)).toFixed(1));
+  document.getElementById("gauge-val").innerHTML=mwNow.toFixed(1)+'<small>MW</small>';
+}
+function dispatchTick(){
+  if(document.hidden) return;
+  const ev=DISPATCH_POOL[Math.floor(Math.random()*DISPATCH_POOL.length)];
+  dispatchLines.unshift({ts:nowSGT(),site:ev[0],txt:ev[1]});
+  dispatchLines=dispatchLines.slice(0,5);
+  document.getElementById("dispatch").innerHTML=dispatchLines.map(l=>
+    '<div class="row"><span class="ts" style="color:#5f7488">'+l.ts+'</span><span class="tt"><b>'+l.site+'</b> '+l.txt+'</span></div>').join("");
+}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+let booted=false;
+function boot(){
+  if(booted)return; booted=true;
+  styleScene(); buildSiteList(); buildPortfolio(); fillDossier(ANCHOR);
+  updatePlayBtn();
+  requestAnimationFrame(pulseLoop);
+  setInterval(telemetryTick,120);
+  setInterval(dispatchTick,3500); dispatchTick();
+}
+function revealUI(){
+  if(started||fatal) return; started=true;
+  const l=document.getElementById("loader"); if(l){ l.classList.add("hide");
+    setTimeout(()=>{ l.style.display="none"; },800); }
+  setMode("live");
+}
+if(map){
+  map.on("load",()=>{
+    boot();
+    // one-time re-assert of declutter (remove any basemap symbol layer not added by us)
+    map.once("idle",()=>{ try{
+      const rm=map.getStyle().layers.filter(l=>l.type==="symbol" && l.id.indexOf("bwe-")!==0 && l.id.indexOf("byoc-")!==0).map(l=>l.id);
+      rm.forEach(id=>{ try{ map.removeLayer(id); }catch(e){} }); }catch(e){} });
+    map.once("idle",revealUI);
+    setTimeout(()=>{ if(!playing&&booted) revealUI(); },4800);
+  });
+  map.on("error",e=>{
+    console.warn("map error", e&&e.error);
+    // if the scene never booted, a style/tile error means the 3D view will never appear — surface it
+    if(!booted) showFatal("Map could not load — check your connection");
+  });
+}
+// load-INDEPENDENT safety net: runs even if Map() construction succeeded but load/error never fire
+// (offline, OpenFreeMap or CDN unreachable, corporate proxy). showFatal() no-ops if UI already revealed.
+setTimeout(()=>{
+  if(started||fatal) return;
+  if(booted){ revealUI(); }   // scene built but reveal stalled — show it anyway
+  else showFatal("Map took too long to load — check your connection");
+}, 9000);
+
+// loader copy rotation
+const loaderLines=["Charting the Singapore grid…","Locating Jurong assets…","Linking the distributed VPP…","Powering up battery beacons…","Rendering 3D cityscape…","Singapore’s first battery-powered VPP"];
+let li=0; loaderTick=setInterval(()=>{ const el=document.getElementById("loader-sub");
+  if(!el||fatal||document.getElementById("loader").classList.contains("hide")){ clearInterval(loaderTick); return; }
+  li=(li+1)%loaderLines.length; el.textContent=loaderLines[li]; },1600);
+
+// keyboard
+window.addEventListener("keydown",e=>{
+  if(e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if(e.code==="Space"){ e.preventDefault(); togglePlay(); }
+  else if(e.code==="ArrowRight"){ nextStep(); }
+  else if(e.code==="ArrowLeft"){ prevStep(); }
+  else if(e.key==="r"||e.key==="R"){ restart(); }
+  else if(e.key==="1"){ setMode("live"); }
+  else if(e.key==="2"){ setMode("byoc"); }
+  else if(e.key==="3"){ setMode("portfolio"); }
+  else if(e.key==="c"||e.key==="C"){ if(mode==="live") toggleCinema(); }
+  else if(e.key==="Escape"){ if(document.body.classList.contains("cinema")) toggleCinema(); }
+});
+</script>
+</body>
+</html>
